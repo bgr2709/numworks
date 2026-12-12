@@ -10,7 +10,7 @@
   <title>NumWorks KhiCAS</title>
   <script>
     (async function autoCheckUpdate() {
-      const CURRENT_BUILD = "2.4";
+      const CURRENT_BUILD = "2.5";
       try {
         if (sessionStorage.getItem("nw_checked_this_boot")) return;
         sessionStorage.setItem("nw_checked_this_boot", "1");
@@ -28,9 +28,9 @@
   <style>
     :root {
       --bg: #f5f5f7;
-      --crop-top: 164px;
-      --scale: 1.14;
-      --offset-y: 0px;
+      --lcd-width: 96;
+      --kbd-scale: 1.06;
+      --kbd-top: 265;
     }
 
     * {
@@ -76,11 +76,9 @@
 
     #calcFrame {
       width: 100vw;
-      height: calc(100dvh - env(safe-area-inset-top, 0px) + var(--crop-top));
+      height: calc(100dvh - env(safe-area-inset-top, 0px));
       border: 0;
       background-color: var(--bg);
-      transform-origin: top center;
-      transform: translateY(calc(-1 * var(--crop-top) + var(--offset-y))) scale(var(--scale));
       display: block;
     }
 
@@ -229,3 +227,302 @@
     .hint {
       margin-top: 12px;
       font-size: 12px;
+      line-height: 1.4;
+      color: #6e6e73;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="statusBarShield"></div>
+
+  <div id="viewport">
+    <iframe
+      id="calcFrame"
+      src="./simulator.html"
+      allow="clipboard-read; clipboard-write"
+      scrolling="no"
+    ></iframe>
+  </div>
+
+  <div id="lcdTrigger" aria-label="Appui long ou double-tap sur l'écran LCD pour les réglages"></div>
+  <div id="holdRing"></div>
+
+  <div id="settingsOverlay">
+    <div id="settingsSheet">
+      <div class="sheet-header">
+        <div class="title-wrap">
+          <span class="sheet-title">NumWorks KhiCAS</span>
+          <span class="version-badge" id="appVersion">v2.5</span>
+        </div>
+        <button class="close-btn" id="closeSettings">Fermer</button>
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Largeur grand écran (sans cadre gris)</span>
+          <span id="lcdWidthVal">96 %</span>
+        </div>
+        <input type="range" id="lcdWidthRange" min="75" max="100" value="96" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Position verticale du clavier</span>
+          <span id="kbdTopVal">265 px</span>
+        </div>
+        <input type="range" id="kbdTopRange" min="180" max="360" value="265" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Zoom largeur du clavier</span>
+          <span id="kbdScaleVal">106 %</span>
+        </div>
+        <input type="range" id="kbdScaleRange" min="92" max="122" value="106" />
+      </div>
+
+      <div class="btn-row">
+        <button class="action-btn" id="resetBtn">Valeurs par défaut</button>
+        <button class="action-btn primary" id="reloadBtn">Recharger Xcas</button>
+      </div>
+
+      <p class="hint">
+        Mode écran miroir plein format • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const APP_VERSION = "v2.5";
+    const DEFAULTS = { lcdWidth: 96, kbdTop: 265, kbdScale: 106 };
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v25";
+
+    const lcdWidthRange = document.getElementById("lcdWidthRange");
+    const kbdTopRange = document.getElementById("kbdTopRange");
+    const kbdScaleRange = document.getElementById("kbdScaleRange");
+
+    const lcdWidthVal = document.getElementById("lcdWidthVal");
+    const kbdTopVal = document.getElementById("kbdTopVal");
+    const kbdScaleVal = document.getElementById("kbdScaleVal");
+
+    const overlay = document.getElementById("settingsOverlay");
+    const lcdTrigger = document.getElementById("lcdTrigger");
+    const holdRing = document.getElementById("holdRing");
+    const calcFrame = document.getElementById("calcFrame");
+
+    document.getElementById("appVersion").textContent = APP_VERSION;
+
+    function layoutSimulator(prefs) {
+      try {
+        const win = calcFrame.contentWindow;
+        const doc = calcFrame.contentDocument;
+        if (!win || !doc || !doc.body) return;
+
+        // Neutralise uniquement le prompt et le téléchargement automatique nwstore.nws
+        win.confirm = function () { return false; };
+        win.alert = function () {};
+        if (!win.__nwAnchorPatched) {
+          win.__nwAnchorPatched = true;
+          const origClick = win.HTMLAnchorElement.prototype.click;
+          win.HTMLAnchorElement.prototype.click = function () {
+            const dl = (this.getAttribute("download") || "").toLowerCase();
+            const href = (this.getAttribute("href") || "").toLowerCase();
+            if (dl.endsWith(".nws") || href.startsWith("blob:")) return;
+            return origClick.apply(this, arguments);
+          };
+        }
+
+        // Vérifie que la case "Miroir" est cochée pour alimenter le grand canvas de droite
+        const checkboxes = Array.from(doc.querySelectorAll('input[type="checkbox"]'));
+        checkboxes.forEach((cb) => {
+          if (!cb.checked) cb.click();
+        });
+
+        const canvases = Array.from(doc.querySelectorAll("canvas"));
+        const mirrorCanvas = canvases.length >= 2 ? canvases[1] : canvases[0];
+        if (!mirrorCanvas) return;
+
+        // Trouve le conteneur de la coque/clavier (celui qui contient background.jpg ou le 1er canvas)
+        const calcShell = canvases[0].parentElement;
+
+        let styleEl = doc.getElementById("nw-mirror-layout");
+        if (!styleEl) {
+          styleEl = doc.createElement("style");
+          styleEl.id = "nw-mirror-layout";
+          doc.head.appendChild(styleEl);
+        }
+
+        const lcdW = prefs.lcdWidth;
+        const lcdH = (lcdW * 0.75).toFixed(2);
+        const scale = (prefs.kbdScale / 100).toFixed(2);
+
+        // Identifie les éléments textuels du haut à masquer proprement
+        Array.from(doc.body.children).forEach((el) => {
+          if (el !== mirrorCanvas && el !== calcShell && !el.contains(mirrorCanvas) && !el.contains(calcShell)) {
+            el.style.display = "none";
+          }
+        });
+
+        // Positionne le grand écran miroir (sans cadre gris) tout en haut
+        Object.assign(mirrorCanvas.style, {
+          position: "fixed",
+          top: "6px",
+          left: "50%",
+          transform: "translateX(-50%)",
+          width: lcdW + "vw",
+          height: lcdH + "vw",
+          border: "0",
+          borderRadius: "10px",
+          boxShadow: "0 2px 10px rgba(0,0,0,0.08)",
+          zIndex: "30",
+          display: "block"
+        });
+
+        // Positionne uniquement la partie clavier de la coque juste sous le grand écran
+        if (calcShell && calcShell !== doc.body) {
+          Object.assign(calcShell.style, {
+            position: "fixed",
+            top: (prefs.kbdTop - 275) + "px",
+            left: "50%",
+            transformOrigin: "top center",
+            transform: `translateX(-50%) scale(${scale})`,
+            zIndex: "10"
+          });
+        }
+
+        doc.documentElement.style.backgroundColor = "#f5f5f7";
+        doc.body.style.backgroundColor = "#f5f5f7";
+        doc.body.style.margin = "0";
+        doc.body.style.overflow = "hidden";
+
+        lcdTrigger.style.height = `calc(${lcdH}vw + 12px)`;
+      } catch (e) {}
+    }
+
+    function applyPrefs(prefs) {
+      lcdWidthRange.value = prefs.lcdWidth;
+      kbdTopRange.value = prefs.kbdTop;
+      kbdScaleRange.value = prefs.kbdScale;
+
+      lcdWidthVal.textContent = prefs.lcdWidth + " %";
+      kbdTopVal.textContent = prefs.kbdTop + " px";
+      kbdScaleVal.textContent = prefs.kbdScale + " %";
+
+      layoutSimulator(prefs);
+    }
+
+    function loadPrefs() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return saved ? { ...DEFAULTS, ...saved } : { ...DEFAULTS };
+      } catch {
+        return { ...DEFAULTS };
+      }
+    }
+
+    function savePrefs(prefs) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+      } catch {}
+    }
+
+    let currentPrefs = loadPrefs();
+    applyPrefs(currentPrefs);
+
+    calcFrame.addEventListener("load", () => {
+      layoutSimulator(currentPrefs);
+      setTimeout(() => layoutSimulator(currentPrefs), 300);
+      setTimeout(() => layoutSimulator(currentPrefs), 1000);
+      setTimeout(() => layoutSimulator(currentPrefs), 2200);
+    });
+
+    [lcdWidthRange, kbdTopRange, kbdScaleRange].forEach((input) => {
+      input.addEventListener("input", () => {
+        currentPrefs = {
+          lcdWidth: Number(lcdWidthRange.value),
+          kbdTop: Number(kbdTopRange.value),
+          kbdScale: Number(kbdScaleRange.value),
+        };
+        applyPrefs(currentPrefs);
+        savePrefs(currentPrefs);
+      });
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      currentPrefs = { ...DEFAULTS };
+      applyPrefs(currentPrefs);
+      savePrefs(currentPrefs);
+    });
+
+    document.getElementById("reloadBtn").addEventListener("click", () => {
+      calcFrame.contentWindow.location.reload();
+      overlay.classList.remove("open");
+    });
+
+    document.getElementById("closeSettings").addEventListener("click", () => {
+      overlay.classList.remove("open");
+    });
+
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) overlay.classList.remove("open");
+    });
+
+    let holdTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let lastTapTime = 0;
+
+    function openMenu() {
+      holdRing.classList.remove("active");
+      overlay.classList.add("open");
+    }
+
+    function startHold(x, y) {
+      startX = x;
+      startY = y;
+      holdRing.style.left = x + "px";
+      holdRing.style.top = y + "px";
+      holdRing.classList.add("active");
+
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(openMenu, 400);
+    }
+
+    function cancelHold() {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      holdRing.classList.remove("active");
+    }
+
+    lcdTrigger.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const now = Date.now();
+      if (now - lastTapTime < 350) {
+        cancelHold();
+        openMenu();
+        lastTapTime = 0;
+        return;
+      }
+      lastTapTime = now;
+      startHold(e.clientX, e.clientY);
+    });
+
+    lcdTrigger.addEventListener("pointermove", (e) => {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 18) {
+        cancelHold();
+      }
+    });
+
+    lcdTrigger.addEventListener("pointerup", cancelHold);
+    lcdTrigger.addEventListener("pointercancel", cancelHold);
+    lcdTrigger.addEventListener("pointerleave", cancelHold);
+
+    document.addEventListener("touchmove", (e) => {
+      if (!overlay.classList.contains("open")) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+  </script>
+</body>
+</html>
