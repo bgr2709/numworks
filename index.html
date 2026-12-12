@@ -10,7 +10,7 @@
   <title>NumWorks KhiCAS</title>
   <script>
     (async function autoCheckUpdate() {
-      const CURRENT_BUILD = "2.5";
+      const CURRENT_BUILD = "2.6";
       try {
         if (sessionStorage.getItem("nw_checked_this_boot")) return;
         sessionStorage.setItem("nw_checked_this_boot", "1");
@@ -28,9 +28,6 @@
   <style>
     :root {
       --bg: #f5f5f7;
-      --lcd-width: 96;
-      --kbd-scale: 1.06;
-      --kbd-top: 265;
     }
 
     * {
@@ -253,7 +250,7 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v2.5</span>
+          <span class="version-badge" id="appVersion">v2.6</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
@@ -261,25 +258,25 @@
       <div class="control-group">
         <div class="control-label">
           <span>Largeur grand écran (sans cadre gris)</span>
-          <span id="lcdWidthVal">96 %</span>
+          <span id="lcdWidthVal">95 %</span>
         </div>
-        <input type="range" id="lcdWidthRange" min="75" max="100" value="96" />
+        <input type="range" id="lcdWidthRange" min="75" max="100" value="95" />
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Position verticale du clavier</span>
-          <span id="kbdTopVal">265 px</span>
+          <span>Hauteur du clavier (remonter rangée 0/EXE)</span>
+          <span id="kbdOffsetVal">-95 px</span>
         </div>
-        <input type="range" id="kbdTopRange" min="180" max="360" value="265" />
+        <input type="range" id="kbdOffsetRange" min="-220" max="60" value="-95" />
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Zoom largeur du clavier</span>
-          <span id="kbdScaleVal">106 %</span>
+          <span>Zoom du clavier</span>
+          <span id="kbdScaleVal">102 %</span>
         </div>
-        <input type="range" id="kbdScaleRange" min="92" max="122" value="106" />
+        <input type="range" id="kbdScaleRange" min="85" max="120" value="102" />
       </div>
 
       <div class="btn-row">
@@ -288,22 +285,22 @@
       </div>
 
       <p class="hint">
-        Mode écran miroir plein format • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD.
+        Grand écran miroir + clavier complet • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD.
       </p>
     </div>
   </div>
 
   <script>
-    const APP_VERSION = "v2.5";
-    const DEFAULTS = { lcdWidth: 96, kbdTop: 265, kbdScale: 106 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v25";
+    const APP_VERSION = "v2.6";
+    const DEFAULTS = { lcdWidth: 95, kbdOffset: -95, kbdScale: 102 };
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v26";
 
     const lcdWidthRange = document.getElementById("lcdWidthRange");
-    const kbdTopRange = document.getElementById("kbdTopRange");
+    const kbdOffsetRange = document.getElementById("kbdOffsetRange");
     const kbdScaleRange = document.getElementById("kbdScaleRange");
 
     const lcdWidthVal = document.getElementById("lcdWidthVal");
-    const kbdTopVal = document.getElementById("kbdTopVal");
+    const kbdOffsetVal = document.getElementById("kbdOffsetVal");
     const kbdScaleVal = document.getElementById("kbdScaleVal");
 
     const overlay = document.getElementById("settingsOverlay");
@@ -319,7 +316,7 @@
         const doc = calcFrame.contentDocument;
         if (!win || !doc || !doc.body) return;
 
-        // Neutralise uniquement le prompt et le téléchargement automatique nwstore.nws
+        // Neutralise prompt et téléchargement automatique nwstore.nws
         win.confirm = function () { return false; };
         win.alert = function () {};
         if (!win.__nwAnchorPatched) {
@@ -333,68 +330,72 @@
           };
         }
 
-        // Vérifie que la case "Miroir" est cochée pour alimenter le grand canvas de droite
+        // Active la case Miroir pour alimenter le grand canvas
         const checkboxes = Array.from(doc.querySelectorAll('input[type="checkbox"]'));
         checkboxes.forEach((cb) => {
           if (!cb.checked) cb.click();
         });
 
         const canvases = Array.from(doc.querySelectorAll("canvas"));
+        if (canvases.length === 0) return;
+
+        const smallCanvas = canvases[0];
         const mirrorCanvas = canvases.length >= 2 ? canvases[1] : canvases[0];
-        if (!mirrorCanvas) return;
 
-        // Trouve le conteneur de la coque/clavier (celui qui contient background.jpg ou le 1er canvas)
-        const calcShell = canvases[0].parentElement;
+        // Supprime tout nœud texte brut dans le body ("Documentation...", "Sauvegarde...", "Charger...")
+        Array.from(doc.body.childNodes).forEach((node) => {
+          if (node.nodeType === 3 && node.textContent.trim() !== "") {
+            node.textContent = "";
+          }
+        });
 
-        let styleEl = doc.getElementById("nw-mirror-layout");
-        if (!styleEl) {
-          styleEl = doc.createElement("style");
-          styleEl.id = "nw-mirror-layout";
-          doc.head.appendChild(styleEl);
+        // Masque liens, boutons d'interface web, champs texte et étiquettes du haut
+        doc.querySelectorAll("a, p, h1, h2, h3, label, input, select, button").forEach((el) => {
+          el.style.display = "none";
+        });
+
+        // Masque le petit écran noir d'origine s'il y a un écran miroir
+        if (canvases.length >= 2) {
+          smallCanvas.style.opacity = "0";
+          smallCanvas.style.pointerEvents = "none";
         }
 
         const lcdW = prefs.lcdWidth;
         const lcdH = (lcdW * 0.75).toFixed(2);
-        const scale = (prefs.kbdScale / 100).toFixed(2);
+        const scale = (prefs.kbdScale / 100).toFixed(4);
 
-        // Identifie les éléments textuels du haut à masquer proprement
-        Array.from(doc.body.children).forEach((el) => {
-          if (el !== mirrorCanvas && el !== calcShell && !el.contains(mirrorCanvas) && !el.contains(calcShell)) {
-            el.style.display = "none";
-          }
+        // Applique le décalage et le zoom directement sur le body (coque + zones cliquables du clavier synchronisées)
+        doc.documentElement.style.backgroundColor = "#f5f5f7";
+        doc.documentElement.style.overflow = "hidden";
+        Object.assign(doc.body.style, {
+          backgroundColor: "#f5f5f7",
+          margin: "0",
+          padding: "0",
+          overflow: "hidden",
+          transformOrigin: "top center",
+          transform: `translateY(${prefs.kbdOffset}px) scale(${scale})`
         });
 
-        // Positionne le grand écran miroir (sans cadre gris) tout en haut
+        // Compense la transformation du body sur le grand écran miroir pour le garder fixe tout en haut
+        const invScale = (1 / (prefs.kbdScale / 100)).toFixed(4);
+        const counterTop = (-prefs.kbdOffset / (prefs.kbdScale / 100) + 6).toFixed(1);
+
         Object.assign(mirrorCanvas.style, {
           position: "fixed",
-          top: "6px",
+          top: counterTop + "px",
           left: "50%",
-          transform: "translateX(-50%)",
+          transformOrigin: "top center",
+          transform: `translateX(-50%) scale(${invScale})`,
           width: lcdW + "vw",
           height: lcdH + "vw",
           border: "0",
           borderRadius: "10px",
-          boxShadow: "0 2px 10px rgba(0,0,0,0.08)",
-          zIndex: "30",
+          boxShadow: "0 2px 10px rgba(0, 0, 0, 0.08)",
+          backgroundColor: "#ffffff",
+          opacity: "1",
+          zIndex: "9999",
           display: "block"
         });
-
-        // Positionne uniquement la partie clavier de la coque juste sous le grand écran
-        if (calcShell && calcShell !== doc.body) {
-          Object.assign(calcShell.style, {
-            position: "fixed",
-            top: (prefs.kbdTop - 275) + "px",
-            left: "50%",
-            transformOrigin: "top center",
-            transform: `translateX(-50%) scale(${scale})`,
-            zIndex: "10"
-          });
-        }
-
-        doc.documentElement.style.backgroundColor = "#f5f5f7";
-        doc.body.style.backgroundColor = "#f5f5f7";
-        doc.body.style.margin = "0";
-        doc.body.style.overflow = "hidden";
 
         lcdTrigger.style.height = `calc(${lcdH}vw + 12px)`;
       } catch (e) {}
@@ -402,11 +403,11 @@
 
     function applyPrefs(prefs) {
       lcdWidthRange.value = prefs.lcdWidth;
-      kbdTopRange.value = prefs.kbdTop;
+      kbdOffsetRange.value = prefs.kbdOffset;
       kbdScaleRange.value = prefs.kbdScale;
 
       lcdWidthVal.textContent = prefs.lcdWidth + " %";
-      kbdTopVal.textContent = prefs.kbdTop + " px";
+      kbdOffsetVal.textContent = (prefs.kbdOffset > 0 ? "+" : "") + prefs.kbdOffset + " px";
       kbdScaleVal.textContent = prefs.kbdScale + " %";
 
       layoutSimulator(prefs);
@@ -437,11 +438,11 @@
       setTimeout(() => layoutSimulator(currentPrefs), 2200);
     });
 
-    [lcdWidthRange, kbdTopRange, kbdScaleRange].forEach((input) => {
+    [lcdWidthRange, kbdOffsetRange, kbdScaleRange].forEach((input) => {
       input.addEventListener("input", () => {
         currentPrefs = {
           lcdWidth: Number(lcdWidthRange.value),
-          kbdTop: Number(kbdTopRange.value),
+          kbdOffset: Number(kbdOffsetRange.value),
           kbdScale: Number(kbdScaleRange.value),
         };
         applyPrefs(currentPrefs);
