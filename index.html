@@ -9,10 +9,9 @@
   <meta name="theme-color" content="#f5f5f7" />
   <title>NumWorks KhiCAS</title>
   <script>
-    // Vérification automatique d'une nouvelle version sur GitHub Pages au démarrage
+    // Vérification automatique d'une nouvelle version sur GitHub Pages à chaque démarrage
     (async function autoCheckUpdate() {
-      const CURRENT_BUILD = "1.9";
-      const LAST_BUILD_KEY = "nw_khicas_active_build";
+      const CURRENT_BUILD = "2.0";
       try {
         if (sessionStorage.getItem("nw_checked_this_boot")) return;
         sessionStorage.setItem("nw_checked_this_boot", "1");
@@ -26,22 +25,17 @@
         const remoteBuild = match ? match[1] : null;
 
         if (remoteBuild && remoteBuild !== CURRENT_BUILD) {
-          localStorage.setItem(LAST_BUILD_KEY, remoteBuild);
           window.location.replace(window.location.pathname + "?v=" + encodeURIComponent(remoteBuild));
-        } else {
-          localStorage.setItem(LAST_BUILD_KEY, CURRENT_BUILD);
         }
-      } catch (e) {
-        // Hors-ligne : on conserve la version locale en cache
-      }
+      } catch (e) {}
     })();
   </script>
   <style>
     :root {
       --bg: #f5f5f7;
-      --crop-top: 152px;
+      --crop-top: 164px;
       --offset-y: 0px;
-      --scale: 1.05;
+      --scale: 1.13;
     }
 
     * {
@@ -98,14 +92,15 @@
       display: block;
     }
 
+    /* Zone tactile opaque au hit-testing iOS (rgba 0.01) sur tout le haut de l'écran */
     #lcdTrigger {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
       left: 0;
       width: 100vw;
-      height: 37vh;
+      height: 36vh;
       z-index: 50;
-      background: rgba(0, 0, 0, 0.001);
+      background-color: rgba(255, 255, 255, 0.01);
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
@@ -262,7 +257,7 @@
     ></iframe>
   </div>
 
-  <div id="lcdTrigger" aria-label="Maintenir appuyé ou double-taper sur l'écran LCD pour les options"></div>
+  <div id="lcdTrigger" aria-label="Appui long ou double-tap sur l'écran LCD pour les réglages"></div>
   <div id="holdRing"></div>
 
   <div id="settingsOverlay">
@@ -270,7 +265,7 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v1.9</span>
+          <span class="version-badge" id="appVersion">v2.0</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
@@ -278,17 +273,17 @@
       <div class="control-group">
         <div class="control-label">
           <span>Rognage haut (menu &amp; logo)</span>
-          <span id="cropVal">152 px</span>
+          <span id="cropVal">164 px</span>
         </div>
-        <input type="range" id="cropRange" min="90" max="240" value="152" />
+        <input type="range" id="cropRange" min="90" max="240" value="164" />
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Zoom global (écran + clavier)</span>
-          <span id="scaleVal">105 %</span>
+          <span>Zoom bord à bord (sans marges grises)</span>
+          <span id="scaleVal">113 %</span>
         </div>
-        <input type="range" id="scaleRange" min="95" max="125" value="105" />
+        <input type="range" id="scaleRange" min="100" max="125" value="113" />
       </div>
 
       <div class="control-group">
@@ -305,15 +300,15 @@
       </div>
 
       <p class="hint">
-        Mise à jour automatique à chaque démarrage • Appui long (0,4 s) ou double-tap sur le LCD.
+        Auto-update actif • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD pour ouvrir ce menu.
       </p>
     </div>
   </div>
 
   <script>
-    const APP_VERSION = "v1.9";
-    const DEFAULTS = { crop: 152, scale: 105, offset: 0 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v9";
+    const APP_VERSION = "v2.0";
+    const DEFAULTS = { crop: 164, scale: 113, offset: 0 };
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v20";
 
     const root = document.documentElement;
     const cropRange = document.getElementById("cropRange");
@@ -421,33 +416,29 @@
       holdRing.classList.remove("active");
     }
 
-    lcdTrigger.addEventListener("touchstart", (e) => {
+    // Événements Pointer unifiés (iOS + desktop)
+    lcdTrigger.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       const now = Date.now();
-      if (now - lastTapTime < 320) {
+      if (now - lastTapTime < 350) {
         cancelHold();
         openMenu();
         lastTapTime = 0;
         return;
       }
       lastTapTime = now;
-      const t = e.touches[0];
-      startHold(t.clientX, t.clientY);
-    }, { passive: false });
+      startHold(e.clientX, e.clientY);
+    });
 
-    lcdTrigger.addEventListener("touchmove", (e) => {
-      const t = e.touches[0];
-      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 16) {
+    lcdTrigger.addEventListener("pointermove", (e) => {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 18) {
         cancelHold();
       }
-    }, { passive: true });
+    });
 
-    lcdTrigger.addEventListener("touchend", cancelHold);
-    lcdTrigger.addEventListener("touchcancel", cancelHold);
-
-    lcdTrigger.addEventListener("mousedown", (e) => startHold(e.clientX, e.clientY));
-    lcdTrigger.addEventListener("mouseup", cancelHold);
-    lcdTrigger.addEventListener("mouseleave", cancelHold);
+    lcdTrigger.addEventListener("pointerup", cancelHold);
+    lcdTrigger.addEventListener("pointercancel", cancelHold);
+    lcdTrigger.addEventListener("pointerleave", cancelHold);
 
     document.addEventListener("touchmove", (e) => {
       if (!overlay.classList.contains("open")) {
