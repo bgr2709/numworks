@@ -2,15 +2,40 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <meta http-equiv="Pragma" content="no-cache" />
-  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="NumWorks CAS" />
   <meta name="theme-color" content="#f5f5f7" />
   <title>NumWorks KhiCAS</title>
+  <script>
+    // Vérification automatique d'une nouvelle version sur GitHub Pages au démarrage
+    (async function autoCheckUpdate() {
+      const CURRENT_BUILD = "1.9";
+      const LAST_BUILD_KEY = "nw_khicas_active_build";
+      try {
+        if (sessionStorage.getItem("nw_checked_this_boot")) return;
+        sessionStorage.setItem("nw_checked_this_boot", "1");
+
+        const res = await fetch(window.location.pathname + "?vcheck=" + Date.now(), {
+          cache: "no-store"
+        });
+        if (!res.ok) return;
+        const html = await res.text();
+        const match = html.match(/const CURRENT_BUILD\s*=\s*"([^"]+)"/);
+        const remoteBuild = match ? match[1] : null;
+
+        if (remoteBuild && remoteBuild !== CURRENT_BUILD) {
+          localStorage.setItem(LAST_BUILD_KEY, remoteBuild);
+          window.location.replace(window.location.pathname + "?v=" + encodeURIComponent(remoteBuild));
+        } else {
+          localStorage.setItem(LAST_BUILD_KEY, CURRENT_BUILD);
+        }
+      } catch (e) {
+        // Hors-ligne : on conserve la version locale en cache
+      }
+    })();
+  </script>
   <style>
     :root {
       --bg: #f5f5f7;
@@ -38,7 +63,6 @@
       overscroll-behavior: none;
     }
 
-    /* Bandeau opaque sous la Dynamic Island */
     #statusBarShield {
       position: fixed;
       top: 0;
@@ -50,7 +74,6 @@
       pointer-events: none;
     }
 
-    /* Conteneur principal */
     #viewport {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
@@ -65,7 +88,6 @@
       z-index: 1;
     }
 
-    /* Fenêtre unique de l'émulateur */
     #calcFrame {
       width: 100vw;
       height: calc(100dvh - env(safe-area-inset-top, 0px) + var(--crop-top));
@@ -76,7 +98,6 @@
       display: block;
     }
 
-    /* Large zone tactile couvrant tout le haut (LCD + contour) pour ouvrir les réglages */
     #lcdTrigger {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
@@ -91,7 +112,6 @@
       cursor: pointer;
     }
 
-    /* Anneau visuel appui long */
     #holdRing {
       position: fixed;
       width: 56px;
@@ -114,7 +134,6 @@
       transform: scale(1.15);
     }
 
-    /* Panneau d'options iOS */
     #settingsOverlay {
       position: fixed;
       inset: 0;
@@ -221,12 +240,6 @@
       color: #1c1c1e;
     }
 
-    .action-btn.full {
-      grid-column: span 2;
-      background: #1c1c1e;
-      color: #ffffff;
-    }
-
     .hint {
       margin-top: 12px;
       font-size: 12px;
@@ -257,7 +270,7 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v1.8</span>
+          <span class="version-badge" id="appVersion">v1.9</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
@@ -267,4 +280,180 @@
           <span>Rognage haut (menu &amp; logo)</span>
           <span id="cropVal">152 px</span>
         </div>
-        <input type="range" id="cropRange" min="90"
+        <input type="range" id="cropRange" min="90" max="240" value="152" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Zoom global (écran + clavier)</span>
+          <span id="scaleVal">105 %</span>
+        </div>
+        <input type="range" id="scaleRange" min="95" max="125" value="105" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Décalage vertical fin</span>
+          <span id="offsetVal">0 px</span>
+        </div>
+        <input type="range" id="offsetRange" min="-50" max="50" value="0" />
+      </div>
+
+      <div class="btn-row">
+        <button class="action-btn" id="resetBtn">Valeurs par défaut</button>
+        <button class="action-btn primary" id="reloadBtn">Recharger Xcas</button>
+      </div>
+
+      <p class="hint">
+        Mise à jour automatique à chaque démarrage • Appui long (0,4 s) ou double-tap sur le LCD.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const APP_VERSION = "v1.9";
+    const DEFAULTS = { crop: 152, scale: 105, offset: 0 };
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v9";
+
+    const root = document.documentElement;
+    const cropRange = document.getElementById("cropRange");
+    const scaleRange = document.getElementById("scaleRange");
+    const offsetRange = document.getElementById("offsetRange");
+
+    const cropVal = document.getElementById("cropVal");
+    const scaleVal = document.getElementById("scaleVal");
+    const offsetVal = document.getElementById("offsetVal");
+
+    const overlay = document.getElementById("settingsOverlay");
+    const lcdTrigger = document.getElementById("lcdTrigger");
+    const holdRing = document.getElementById("holdRing");
+    const calcFrame = document.getElementById("calcFrame");
+
+    document.getElementById("appVersion").textContent = APP_VERSION;
+
+    function applyPrefs(prefs) {
+      root.style.setProperty("--crop-top", prefs.crop + "px");
+      root.style.setProperty("--scale", (prefs.scale / 100).toFixed(2));
+      root.style.setProperty("--offset-y", prefs.offset + "px");
+
+      cropRange.value = prefs.crop;
+      scaleRange.value = prefs.scale;
+      offsetRange.value = prefs.offset;
+
+      cropVal.textContent = prefs.crop + " px";
+      scaleVal.textContent = prefs.scale + " %";
+      offsetVal.textContent = (prefs.offset > 0 ? "+" : "") + prefs.offset + " px";
+    }
+
+    function loadPrefs() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return saved ? { ...DEFAULTS, ...saved } : { ...DEFAULTS };
+      } catch {
+        return { ...DEFAULTS };
+      }
+    }
+
+    function savePrefs(prefs) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+      } catch {}
+    }
+
+    let currentPrefs = loadPrefs();
+    applyPrefs(currentPrefs);
+
+    [cropRange, scaleRange, offsetRange].forEach((input) => {
+      input.addEventListener("input", () => {
+        currentPrefs = {
+          crop: Number(cropRange.value),
+          scale: Number(scaleRange.value),
+          offset: Number(offsetRange.value),
+        };
+        applyPrefs(currentPrefs);
+        savePrefs(currentPrefs);
+      });
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      currentPrefs = { ...DEFAULTS };
+      applyPrefs(currentPrefs);
+      savePrefs(currentPrefs);
+    });
+
+    document.getElementById("reloadBtn").addEventListener("click", () => {
+      calcFrame.src = calcFrame.src;
+      overlay.classList.remove("open");
+    });
+
+    document.getElementById("closeSettings").addEventListener("click", () => {
+      overlay.classList.remove("open");
+    });
+
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) overlay.classList.remove("open");
+    });
+
+    let holdTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let lastTapTime = 0;
+
+    function openMenu() {
+      holdRing.classList.remove("active");
+      overlay.classList.add("open");
+    }
+
+    function startHold(x, y) {
+      startX = x;
+      startY = y;
+      holdRing.style.left = x + "px";
+      holdRing.style.top = y + "px";
+      holdRing.classList.add("active");
+
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(openMenu, 400);
+    }
+
+    function cancelHold() {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      holdRing.classList.remove("active");
+    }
+
+    lcdTrigger.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      const now = Date.now();
+      if (now - lastTapTime < 320) {
+        cancelHold();
+        openMenu();
+        lastTapTime = 0;
+        return;
+      }
+      lastTapTime = now;
+      const t = e.touches[0];
+      startHold(t.clientX, t.clientY);
+    }, { passive: false });
+
+    lcdTrigger.addEventListener("touchmove", (e) => {
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 16) {
+        cancelHold();
+      }
+    }, { passive: true });
+
+    lcdTrigger.addEventListener("touchend", cancelHold);
+    lcdTrigger.addEventListener("touchcancel", cancelHold);
+
+    lcdTrigger.addEventListener("mousedown", (e) => startHold(e.clientX, e.clientY));
+    lcdTrigger.addEventListener("mouseup", cancelHold);
+    lcdTrigger.addEventListener("mouseleave", cancelHold);
+
+    document.addEventListener("touchmove", (e) => {
+      if (!overlay.classList.contains("open")) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+  </script>
+</body>
+</html>
