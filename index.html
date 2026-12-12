@@ -14,9 +14,12 @@
   <style>
     :root {
       --bg: #f5f5f7;
-      --crop-top: 162px;
+      --crop-top: 174px;
       --offset-y: 0px;
-      --scale: 1.14;
+      --scale: 1.24;
+      --mask-top: 2.2vh;
+      --mask-bottom: 35.8vh;
+      --mask-side: 4.5vw;
     }
 
     * {
@@ -65,7 +68,7 @@
       z-index: 1;
     }
 
-    /* Fenêtre d'affichage directe de l'émulateur UGA */
+    /* Fenêtre d'affichage agrandie (remplit la largeur et grossit le LCD) */
     #calcFrame {
       width: 100vw;
       height: calc(100dvh - env(safe-area-inset-top, 0px) + var(--crop-top));
@@ -76,13 +79,49 @@
       display: block;
     }
 
+    /* 4 caches couleur coque (#f5f5f7) masquant uniquement le cadre gris autour du LCD */
+    .bezel-mask {
+      position: fixed;
+      background-color: var(--bg);
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    #maskTop {
+      top: env(safe-area-inset-top, 0px);
+      left: 0;
+      right: 0;
+      height: var(--mask-top);
+    }
+
+    #maskLeft {
+      top: env(safe-area-inset-top, 0px);
+      left: 0;
+      width: var(--mask-side);
+      height: calc(var(--mask-bottom) + 2vh);
+    }
+
+    #maskRight {
+      top: env(safe-area-inset-top, 0px);
+      right: 0;
+      width: var(--mask-side);
+      height: calc(var(--mask-bottom) + 2vh);
+    }
+
+    #maskBottom {
+      top: calc(env(safe-area-inset-top, 0px) + var(--mask-bottom));
+      left: 0;
+      right: 0;
+      height: 2.4vh;
+    }
+
     /* Zone transparente calée sur l'écran LCD pour ouvrir les réglages */
     #lcdTrigger {
       position: fixed;
       top: calc(env(safe-area-inset-top, 0px) + 2vh);
-      left: 5vw;
-      width: 90vw;
-      height: 32vh;
+      left: 4vw;
+      width: 92vw;
+      height: 34vh;
       z-index: 50;
       background: rgba(0, 0, 0, 0.001);
       touch-action: none;
@@ -182,7 +221,7 @@
     }
 
     .control-group {
-      margin-bottom: 14px;
+      margin-bottom: 13px;
     }
 
     .control-label {
@@ -191,7 +230,7 @@
       font-size: 13px;
       font-weight: 600;
       color: #3a3a3c;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
 
     input[type="range"] {
@@ -249,6 +288,12 @@
     ></iframe>
   </div>
 
+  <!-- 4 caches couleur coque pour supprimer la bordure grise autour du LCD -->
+  <div id="maskTop" class="bezel-mask"></div>
+  <div id="maskLeft" class="bezel-mask"></div>
+  <div id="maskRight" class="bezel-mask"></div>
+  <div id="maskBottom" class="bezel-mask"></div>
+
   <!-- Zone tactile d'appui long / double-tap sur le LCD -->
   <div id="lcdTrigger" aria-label="Maintenir appuyé ou double-taper sur l'écran LCD pour les options"></div>
   <div id="holdRing"></div>
@@ -259,25 +304,33 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v1.6</span>
+          <span class="version-badge" id="appVersion">v1.7</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Rognage haut (menu &amp; logo)</span>
-          <span id="cropVal">162 px</span>
+          <span>Agrandissement écran &amp; clavier</span>
+          <span id="scaleVal">124 %</span>
         </div>
-        <input type="range" id="cropRange" min="90" max="240" value="162" />
+        <input type="range" id="scaleRange" min="100" max="135" value="124" />
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Zoom global (écran + clavier)</span>
-          <span id="scaleVal">114 %</span>
+          <span>Rognage haut (menu &amp; logo)</span>
+          <span id="cropVal">174 px</span>
         </div>
-        <input type="range" id="scaleRange" min="95" max="130" value="114" />
+        <input type="range" id="cropRange" min="110" max="260" value="174" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Largeur masquage bordure grise</span>
+          <span id="maskSideVal">4.5 %</span>
+        </div>
+        <input type="range" id="maskSideRange" min="0" max="12" step="0.5" value="4.5" />
       </div>
 
       <div class="control-group">
@@ -301,18 +354,20 @@
   </div>
 
   <script>
-    const APP_VERSION = "v1.6";
-    const DEFAULTS = { crop: 162, scale: 114, offset: 0 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v6";
+    const APP_VERSION = "v1.7";
+    const DEFAULTS = { crop: 174, scale: 124, offset: 0, maskSide: 4.5 };
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v7";
 
     const root = document.documentElement;
     const cropRange = document.getElementById("cropRange");
     const scaleRange = document.getElementById("scaleRange");
     const offsetRange = document.getElementById("offsetRange");
+    const maskSideRange = document.getElementById("maskSideRange");
 
     const cropVal = document.getElementById("cropVal");
     const scaleVal = document.getElementById("scaleVal");
     const offsetVal = document.getElementById("offsetVal");
+    const maskSideVal = document.getElementById("maskSideVal");
 
     const overlay = document.getElementById("settingsOverlay");
     const lcdTrigger = document.getElementById("lcdTrigger");
@@ -325,14 +380,17 @@
       root.style.setProperty("--crop-top", prefs.crop + "px");
       root.style.setProperty("--scale", (prefs.scale / 100).toFixed(2));
       root.style.setProperty("--offset-y", prefs.offset + "px");
+      root.style.setProperty("--mask-side", prefs.maskSide + "vw");
 
       cropRange.value = prefs.crop;
       scaleRange.value = prefs.scale;
       offsetRange.value = prefs.offset;
+      maskSideRange.value = prefs.maskSide;
 
       cropVal.textContent = prefs.crop + " px";
       scaleVal.textContent = prefs.scale + " %";
       offsetVal.textContent = (prefs.offset > 0 ? "+" : "") + prefs.offset + " px";
+      maskSideVal.textContent = prefs.maskSide + " %";
     }
 
     function loadPrefs() {
@@ -353,104 +411,4 @@
     let currentPrefs = loadPrefs();
     applyPrefs(currentPrefs);
 
-    [cropRange, scaleRange, offsetRange].forEach((input) => {
-      input.addEventListener("input", () => {
-        currentPrefs = {
-          crop: Number(cropRange.value),
-          scale: Number(scaleRange.value),
-          offset: Number(offsetRange.value),
-        };
-        applyPrefs(currentPrefs);
-        savePrefs(currentPrefs);
-      });
-    });
-
-    document.getElementById("resetBtn").addEventListener("click", () => {
-      currentPrefs = { ...DEFAULTS };
-      applyPrefs(currentPrefs);
-      savePrefs(currentPrefs);
-    });
-
-    document.getElementById("reloadBtn").addEventListener("click", () => {
-      calcFrame.src = calcFrame.src;
-      overlay.classList.remove("open");
-    });
-
-    // Force le rechargement sans cache depuis GitHub Pages sans toucher à l'icône iOS
-    document.getElementById("updateAppBtn").addEventListener("click", () => {
-      const baseUrl = window.location.origin + window.location.pathname;
-      window.location.replace(baseUrl + "?t=" + Date.now());
-    });
-
-    document.getElementById("closeSettings").addEventListener("click", () => {
-      overlay.classList.remove("open");
-    });
-
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) overlay.classList.remove("open");
-    });
-
-    // Appui long (500 ms) + double-tap sur l'écran LCD
-    let holdTimer = null;
-    let startX = 0;
-    let startY = 0;
-    let lastTapTime = 0;
-
-    function openMenu() {
-      holdRing.classList.remove("active");
-      overlay.classList.add("open");
-    }
-
-    function startHold(x, y) {
-      startX = x;
-      startY = y;
-      holdRing.style.left = x + "px";
-      holdRing.style.top = y + "px";
-      holdRing.classList.add("active");
-
-      clearTimeout(holdTimer);
-      holdTimer = setTimeout(openMenu, 500);
-    }
-
-    function cancelHold() {
-      clearTimeout(holdTimer);
-      holdTimer = null;
-      holdRing.classList.remove("active");
-    }
-
-    lcdTrigger.addEventListener("touchstart", (e) => {
-      e.preventDefault();
-      const now = Date.now();
-      if (now - lastTapTime < 320) {
-        cancelHold();
-        openMenu();
-        lastTapTime = 0;
-        return;
-      }
-      lastTapTime = now;
-      const t = e.touches[0];
-      startHold(t.clientX, t.clientY);
-    }, { passive: false });
-
-    lcdTrigger.addEventListener("touchmove", (e) => {
-      const t = e.touches[0];
-      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 16) {
-        cancelHold();
-      }
-    }, { passive: true });
-
-    lcdTrigger.addEventListener("touchend", cancelHold);
-    lcdTrigger.addEventListener("touchcancel", cancelHold);
-
-    lcdTrigger.addEventListener("mousedown", (e) => startHold(e.clientX, e.clientY));
-    lcdTrigger.addEventListener("mouseup", cancelHold);
-    lcdTrigger.addEventListener("mouseleave", cancelHold);
-
-    document.addEventListener("touchmove", (e) => {
-      if (!overlay.classList.contains("open")) {
-        e.preventDefault();
-      }
-    }, { passive: false });
-  </script>
-</body>
-</html>
+    [cropRange, scaleRange, offsetRange, maskSideRange].forEach((input)
