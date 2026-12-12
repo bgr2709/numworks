@@ -14,12 +14,9 @@
   <style>
     :root {
       --bg: #f5f5f7;
-      --crop-top: 174px;
+      --crop-top: 152px;
       --offset-y: 0px;
-      --scale: 1.24;
-      --mask-top: 2.2vh;
-      --mask-bottom: 35.8vh;
-      --mask-side: 4.5vw;
+      --scale: 1.05;
     }
 
     * {
@@ -41,7 +38,7 @@
       overscroll-behavior: none;
     }
 
-    /* Bandeau opaque sous la Dynamic Island pour supprimer le flou Safari */
+    /* Bandeau opaque sous la Dynamic Island */
     #statusBarShield {
       position: fixed;
       top: 0;
@@ -53,7 +50,7 @@
       pointer-events: none;
     }
 
-    /* Conteneur verrouillé plein écran */
+    /* Conteneur principal */
     #viewport {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
@@ -68,7 +65,7 @@
       z-index: 1;
     }
 
-    /* Fenêtre d'affichage agrandie (remplit la largeur et grossit le LCD) */
+    /* Fenêtre unique de l'émulateur */
     #calcFrame {
       width: 100vw;
       height: calc(100dvh - env(safe-area-inset-top, 0px) + var(--crop-top));
@@ -79,49 +76,13 @@
       display: block;
     }
 
-    /* 4 caches couleur coque (#f5f5f7) masquant uniquement le cadre gris autour du LCD */
-    .bezel-mask {
-      position: fixed;
-      background-color: var(--bg);
-      z-index: 15;
-      pointer-events: none;
-    }
-
-    #maskTop {
-      top: env(safe-area-inset-top, 0px);
-      left: 0;
-      right: 0;
-      height: var(--mask-top);
-    }
-
-    #maskLeft {
-      top: env(safe-area-inset-top, 0px);
-      left: 0;
-      width: var(--mask-side);
-      height: calc(var(--mask-bottom) + 2vh);
-    }
-
-    #maskRight {
-      top: env(safe-area-inset-top, 0px);
-      right: 0;
-      width: var(--mask-side);
-      height: calc(var(--mask-bottom) + 2vh);
-    }
-
-    #maskBottom {
-      top: calc(env(safe-area-inset-top, 0px) + var(--mask-bottom));
-      left: 0;
-      right: 0;
-      height: 2.4vh;
-    }
-
-    /* Zone transparente calée sur l'écran LCD pour ouvrir les réglages */
+    /* Large zone tactile couvrant tout le haut (LCD + contour) pour ouvrir les réglages */
     #lcdTrigger {
       position: fixed;
-      top: calc(env(safe-area-inset-top, 0px) + 2vh);
-      left: 4vw;
-      width: 92vw;
-      height: 34vh;
+      top: env(safe-area-inset-top, 0px);
+      left: 0;
+      width: 100vw;
+      height: 37vh;
       z-index: 50;
       background: rgba(0, 0, 0, 0.001);
       touch-action: none;
@@ -130,7 +91,7 @@
       cursor: pointer;
     }
 
-    /* Anneau de progression appui long */
+    /* Anneau visuel appui long */
     #holdRing {
       position: fixed;
       width: 56px;
@@ -145,7 +106,7 @@
       z-index: 60;
       opacity: 0;
       transform: scale(0.65);
-      transition: opacity 0.12s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+      transition: opacity 0.12s ease, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     #holdRing.active {
@@ -221,7 +182,7 @@
     }
 
     .control-group {
-      margin-bottom: 13px;
+      margin-bottom: 14px;
     }
 
     .control-label {
@@ -230,7 +191,7 @@
       font-size: 13px;
       font-weight: 600;
       color: #3a3a3c;
-      margin-bottom: 5px;
+      margin-bottom: 6px;
     }
 
     input[type="range"] {
@@ -288,127 +249,22 @@
     ></iframe>
   </div>
 
-  <!-- 4 caches couleur coque pour supprimer la bordure grise autour du LCD -->
-  <div id="maskTop" class="bezel-mask"></div>
-  <div id="maskLeft" class="bezel-mask"></div>
-  <div id="maskRight" class="bezel-mask"></div>
-  <div id="maskBottom" class="bezel-mask"></div>
-
-  <!-- Zone tactile d'appui long / double-tap sur le LCD -->
   <div id="lcdTrigger" aria-label="Maintenir appuyé ou double-taper sur l'écran LCD pour les options"></div>
   <div id="holdRing"></div>
 
-  <!-- Menu d'options -->
   <div id="settingsOverlay">
     <div id="settingsSheet">
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v1.7</span>
+          <span class="version-badge" id="appVersion">v1.8</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Agrandissement écran &amp; clavier</span>
-          <span id="scaleVal">124 %</span>
-        </div>
-        <input type="range" id="scaleRange" min="100" max="135" value="124" />
-      </div>
-
-      <div class="control-group">
-        <div class="control-label">
           <span>Rognage haut (menu &amp; logo)</span>
-          <span id="cropVal">174 px</span>
+          <span id="cropVal">152 px</span>
         </div>
-        <input type="range" id="cropRange" min="110" max="260" value="174" />
-      </div>
-
-      <div class="control-group">
-        <div class="control-label">
-          <span>Largeur masquage bordure grise</span>
-          <span id="maskSideVal">4.5 %</span>
-        </div>
-        <input type="range" id="maskSideRange" min="0" max="12" step="0.5" value="4.5" />
-      </div>
-
-      <div class="control-group">
-        <div class="control-label">
-          <span>Décalage vertical fin</span>
-          <span id="offsetVal">0 px</span>
-        </div>
-        <input type="range" id="offsetRange" min="-50" max="50" value="0" />
-      </div>
-
-      <div class="btn-row">
-        <button class="action-btn" id="resetBtn">Valeurs par défaut</button>
-        <button class="action-btn primary" id="reloadBtn">Recharger Xcas</button>
-        <button class="action-btn full" id="updateAppBtn">Mettre à jour l'interface GitHub</button>
-      </div>
-
-      <p class="hint">
-        Accès réglages : <strong>appui long (0,5 s)</strong> ou <strong>double-tap</strong> sur l'écran LCD.
-      </p>
-    </div>
-  </div>
-
-  <script>
-    const APP_VERSION = "v1.7";
-    const DEFAULTS = { crop: 174, scale: 124, offset: 0, maskSide: 4.5 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v7";
-
-    const root = document.documentElement;
-    const cropRange = document.getElementById("cropRange");
-    const scaleRange = document.getElementById("scaleRange");
-    const offsetRange = document.getElementById("offsetRange");
-    const maskSideRange = document.getElementById("maskSideRange");
-
-    const cropVal = document.getElementById("cropVal");
-    const scaleVal = document.getElementById("scaleVal");
-    const offsetVal = document.getElementById("offsetVal");
-    const maskSideVal = document.getElementById("maskSideVal");
-
-    const overlay = document.getElementById("settingsOverlay");
-    const lcdTrigger = document.getElementById("lcdTrigger");
-    const holdRing = document.getElementById("holdRing");
-    const calcFrame = document.getElementById("calcFrame");
-
-    document.getElementById("appVersion").textContent = APP_VERSION;
-
-    function applyPrefs(prefs) {
-      root.style.setProperty("--crop-top", prefs.crop + "px");
-      root.style.setProperty("--scale", (prefs.scale / 100).toFixed(2));
-      root.style.setProperty("--offset-y", prefs.offset + "px");
-      root.style.setProperty("--mask-side", prefs.maskSide + "vw");
-
-      cropRange.value = prefs.crop;
-      scaleRange.value = prefs.scale;
-      offsetRange.value = prefs.offset;
-      maskSideRange.value = prefs.maskSide;
-
-      cropVal.textContent = prefs.crop + " px";
-      scaleVal.textContent = prefs.scale + " %";
-      offsetVal.textContent = (prefs.offset > 0 ? "+" : "") + prefs.offset + " px";
-      maskSideVal.textContent = prefs.maskSide + " %";
-    }
-
-    function loadPrefs() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        return saved ? { ...DEFAULTS, ...saved } : { ...DEFAULTS };
-      } catch {
-        return { ...DEFAULTS };
-      }
-    }
-
-    function savePrefs(prefs) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-      } catch {}
-    }
-
-    let currentPrefs = loadPrefs();
-    applyPrefs(currentPrefs);
-
-    [cropRange, scaleRange, offsetRange, maskSideRange].forEach((input)
+        <input type="range" id="cropRange" min="90"
