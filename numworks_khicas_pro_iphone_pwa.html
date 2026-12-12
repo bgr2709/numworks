@@ -59,6 +59,7 @@
       display: flex;
       justify-content: center;
       align-items: flex-start;
+      z-index: 1;
     }
 
     /* Fenêtre d'affichage de l'émulateur UGA */
@@ -72,18 +73,19 @@
       display: block;
     }
 
-    /* Zone tactile transparente superposée uniquement sur l'écran LCD (non tactile) */
+    /* Zone transparente calée exactement sur l'écran LCD de la NumWorks (sous la Dynamic Island) */
     #lcdTrigger {
       position: fixed;
-      top: calc(env(safe-area-inset-top, 0px) + 1.5vh);
-      left: 10vw;
-      width: 80vw;
-      height: 31vh;
-      z-index: 25;
-      background: transparent;
+      top: calc(env(safe-area-inset-top, 0px) + 5vh);
+      left: 8vw;
+      width: 84vw;
+      height: 30vh;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.001);
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
+      cursor: pointer;
     }
 
     /* Anneau de progression appui long */
@@ -101,7 +103,7 @@
       z-index: 60;
       opacity: 0;
       transform: scale(0.65);
-      transition: opacity 0.12s ease, transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+      transition: opacity 0.12s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     #holdRing.active {
@@ -220,8 +222,8 @@
     ></iframe>
   </div>
 
-  <!-- Zone d'appui long sur l'écran LCD de la calculatrice -->
-  <div id="lcdTrigger" aria-label="Maintenir appuyé pour les options"></div>
+  <!-- Zone d'appui long / double-tap calée sur l'écran LCD de la NumWorks -->
+  <div id="lcdTrigger" aria-label="Maintenir appuyé ou double-taper sur l'écran de la calculatrice pour les options"></div>
   <div id="holdRing"></div>
 
   <!-- Menu d'options -->
@@ -262,14 +264,14 @@
       </div>
 
       <p class="hint">
-        Astuce : appuyez sur la touche <strong>Retour (flèche gauche)</strong> sous OK pour ouvrir <strong>KhiCAS</strong> (<code>tabvar</code>, <code>solve</code>, <code>factor</code>).
+        Accès rapide : <strong>appui long (0,5 s)</strong> ou <strong>double-tap</strong> n'importe où sur l'écran LCD de la calculatrice.
       </p>
     </div>
   </div>
 
   <script>
     const DEFAULTS = { crop: 158, scale: 108, offset: 0 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v3";
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v4";
 
     const root = document.documentElement;
     const cropRange = document.getElementById("cropRange");
@@ -346,10 +348,16 @@
       if (e.target === overlay) overlay.classList.remove("open");
     });
 
-    // Appui long (550 ms) sur l'écran LCD
+    // Appui long (500 ms) + double-tap de secours sur l'écran LCD
     let holdTimer = null;
     let startX = 0;
     let startY = 0;
+    let lastTapTime = 0;
+
+    function openMenu() {
+      holdRing.classList.remove("active");
+      overlay.classList.add("open");
+    }
 
     function startHold(x, y) {
       startX = x;
@@ -359,10 +367,7 @@
       holdRing.classList.add("active");
 
       clearTimeout(holdTimer);
-      holdTimer = setTimeout(() => {
-        holdRing.classList.remove("active");
-        overlay.classList.add("open");
-      }, 550);
+      holdTimer = setTimeout(openMenu, 500);
     }
 
     function cancelHold() {
@@ -373,13 +378,21 @@
 
     lcdTrigger.addEventListener("touchstart", (e) => {
       e.preventDefault();
+      const now = Date.now();
+      if (now - lastTapTime < 320) {
+        cancelHold();
+        openMenu();
+        lastTapTime = 0;
+        return;
+      }
+      lastTapTime = now;
       const t = e.touches[0];
       startHold(t.clientX, t.clientY);
     }, { passive: false });
 
     lcdTrigger.addEventListener("touchmove", (e) => {
       const t = e.touches[0];
-      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 14) {
+      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 16) {
         cancelHold();
       }
     }, { passive: true });
