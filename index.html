@@ -9,9 +9,8 @@
   <meta name="theme-color" content="#f5f5f7" />
   <title>NumWorks KhiCAS</title>
   <script>
-    // Vérification automatique d'une nouvelle version sur GitHub Pages à chaque démarrage
     (async function autoCheckUpdate() {
-      const CURRENT_BUILD = "2.0";
+      const CURRENT_BUILD = "2.7";
       try {
         if (sessionStorage.getItem("nw_checked_this_boot")) return;
         sessionStorage.setItem("nw_checked_this_boot", "1");
@@ -92,13 +91,13 @@
       display: block;
     }
 
-    /* Zone tactile opaque au hit-testing iOS (rgba 0.01) sur tout le haut de l'écran */
+    /* Zone tactile recalibrée strictement à l'intérieur de la dalle LCD utile (hors bordure grise et hors touches) */
     #lcdTrigger {
       position: fixed;
-      top: env(safe-area-inset-top, 0px);
-      left: 0;
-      width: 100vw;
-      height: 36vh;
+      top: calc(env(safe-area-inset-top, 0px) + 1.5vh);
+      left: 10.5vw;
+      width: 79vw;
+      height: 26.5vh;
       z-index: 50;
       background-color: rgba(255, 255, 255, 0.01);
       touch-action: none;
@@ -265,7 +264,7 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v2.0</span>
+          <span class="version-badge" id="appVersion">v2.7</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
@@ -280,7 +279,7 @@
 
       <div class="control-group">
         <div class="control-label">
-          <span>Zoom bord à bord (sans marges grises)</span>
+          <span>Zoom bord à bord</span>
           <span id="scaleVal">113 %</span>
         </div>
         <input type="range" id="scaleRange" min="100" max="125" value="113" />
@@ -300,14 +299,15 @@
       </div>
 
       <p class="hint">
-        Auto-update actif • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD pour ouvrir ce menu.
+        Zone tactile recalibrée sur l'écran LCD • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> au centre de l'écran.
       </p>
     </div>
   </div>
 
   <script>
-    const APP_VERSION = "v2.0";
+    const APP_VERSION = "v2.7";
     const DEFAULTS = { crop: 164, scale: 113, offset: 0 };
+    // Conserve la clé v20 pour garder exactement vos réglages actuels
     const STORAGE_KEY = "nw_khicas_iphone_prefs_v20";
 
     const root = document.documentElement;
@@ -416,7 +416,6 @@
       holdRing.classList.remove("active");
     }
 
-    // Événements Pointer unifiés (iOS + desktop)
     lcdTrigger.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       const now = Date.now();
