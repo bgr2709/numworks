@@ -11,11 +11,9 @@
   <style>
     :root {
       --bg: #f5f5f7;
-      --crop-top: 158px;
+      --crop-top: 162px;
       --offset-y: 0px;
-      --scale: 1.08;
-      --lcd-zoom: 1.14;
-      --lcd-shift-y: 0px;
+      --scale: 1.14;
     }
 
     * {
@@ -49,7 +47,7 @@
       pointer-events: none;
     }
 
-    /* Conteneur principal (clavier + base) */
+    /* Conteneur verrouillé plein écran */
     #viewport {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
@@ -64,7 +62,7 @@
       z-index: 1;
     }
 
-    /* Fenêtre principale de l'émulateur UGA */
+    /* Fenêtre d'affichage directe de l'émulateur UGA */
     #calcFrame {
       width: 100vw;
       height: calc(100dvh - env(safe-area-inset-top, 0px) + var(--crop-top));
@@ -75,56 +73,13 @@
       display: block;
     }
 
-    /* Cache couleur coque qui recouvre le cadre gris d'origine autour du LCD */
-    #bezelMask {
-      position: fixed;
-      top: env(safe-area-inset-top, 0px);
-      left: 0;
-      right: 0;
-      height: 36vh;
-      background-color: var(--bg);
-      z-index: 10;
-      pointer-events: none;
-    }
-
-    /* Fenêtre LCD agrandie et débarrassée de son cadre gris */
-    #lcdWindow {
-      position: fixed;
-      top: calc(env(safe-area-inset-top, 0px) + 1.4vh);
-      left: 3.5vw;
-      width: 93vw;
-      height: 33.5vh;
-      border-radius: 10px;
-      overflow: hidden;
-      z-index: 15;
-      background: #ffffff;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
-      pointer-events: none;
-    }
-
-    /* Rognage interne du cadre gris (top/right/bottom/left) + agrandissement LCD */
-    #lcdClip {
-      position: absolute;
-      inset: 0;
-      clip-path: inset(0px round 10px);
-      transform-origin: top center;
-      transform: scale(var(--lcd-zoom)) translateY(var(--lcd-shift-y));
-    }
-
-    #lcdCanvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-      image-rendering: auto;
-    }
-
     /* Zone transparente calée sur l'écran LCD pour ouvrir les réglages */
     #lcdTrigger {
       position: fixed;
-      top: calc(env(safe-area-inset-top, 0px) + 1.4vh);
-      left: 3.5vw;
-      width: 93vw;
-      height: 33.5vh;
+      top: calc(env(safe-area-inset-top, 0px) + 2vh);
+      left: 5vw;
+      width: 90vw;
+      height: 32vh;
       z-index: 50;
       background: rgba(0, 0, 0, 0.001);
       touch-action: none;
@@ -224,7 +179,7 @@
     }
 
     .control-group {
-      margin-bottom: 13px;
+      margin-bottom: 14px;
     }
 
     .control-label {
@@ -233,7 +188,7 @@
       font-size: 13px;
       font-weight: 600;
       color: #3a3a3c;
-      margin-bottom: 5px;
+      margin-bottom: 6px;
     }
 
     input[type="range"] {
@@ -245,7 +200,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-top: 14px;
+      margin-top: 16px;
     }
 
     .action-btn {
@@ -276,22 +231,14 @@
   <div id="statusBarShield"></div>
 
   <div id="viewport">
+    <!-- sandbox sans "allow-modals" bloque le confirm() automatique au démarrage -->
     <iframe
       id="calcFrame"
       src="https://www-fourier.univ-grenoble-alpes.fr/~parisse/numworks/simulator.html"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"
       allow="clipboard-read; clipboard-write"
       scrolling="no"
     ></iframe>
-  </div>
-
-  <!-- Masque du cadre gris autour du LCD -->
-  <div id="bezelMask"></div>
-
-  <!-- Zone d'affichage LCD agrandie sans cadre gris -->
-  <div id="lcdWindow">
-    <div id="lcdClip">
-      <canvas id="lcdCanvas" width="320" height="240"></canvas>
-    </div>
   </div>
 
   <!-- Zone tactile d'appui long / double-tap sur le LCD -->
@@ -304,38 +251,30 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v1.4</span>
+          <span class="version-badge" id="appVersion">v1.5</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Agrandissement écran LCD (sans cadre)</span>
-          <span id="lcdZoomVal">114 %</span>
-        </div>
-        <input type="range" id="lcdZoomRange" min="100" max="130" value="114" />
-      </div>
-
-      <div class="control-group">
-        <div class="control-label">
           <span>Rognage haut (menu &amp; logo)</span>
-          <span id="cropVal">158 px</span>
+          <span id="cropVal">162 px</span>
         </div>
-        <input type="range" id="cropRange" min="90" max="240" value="158" />
+        <input type="range" id="cropRange" min="90" max="240" value="162" />
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Zoom largeur globale</span>
-          <span id="scaleVal">108 %</span>
+          <span>Zoom global (écran + clavier)</span>
+          <span id="scaleVal">114 %</span>
         </div>
-        <input type="range" id="scaleRange" min="95" max="125" value="108" />
+        <input type="range" id="scaleRange" min="95" max="130" value="114" />
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Décalage vertical clavier</span>
+          <span>Décalage vertical fin</span>
           <span id="offsetVal">0 px</span>
         </div>
         <input type="range" id="offsetRange" min="-50" max="50" value="0" />
@@ -353,92 +292,38 @@
   </div>
 
   <script>
-    const APP_VERSION = "v1.4";
-    const DEFAULTS = { crop: 158, scale: 108, offset: 0, lcdZoom: 114 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v5";
+    const APP_VERSION = "v1.5";
+    const DEFAULTS = { crop: 162, scale: 114, offset: 0 };
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v6";
 
     const root = document.documentElement;
     const cropRange = document.getElementById("cropRange");
     const scaleRange = document.getElementById("scaleRange");
     const offsetRange = document.getElementById("offsetRange");
-    const lcdZoomRange = document.getElementById("lcdZoomRange");
 
     const cropVal = document.getElementById("cropVal");
     const scaleVal = document.getElementById("scaleVal");
     const offsetVal = document.getElementById("offsetVal");
-    const lcdZoomVal = document.getElementById("lcdZoomVal");
 
     const overlay = document.getElementById("settingsOverlay");
     const lcdTrigger = document.getElementById("lcdTrigger");
     const holdRing = document.getElementById("holdRing");
     const calcFrame = document.getElementById("calcFrame");
-    const bezelMask = document.getElementById("bezelMask");
-    const lcdWindow = document.getElementById("lcdWindow");
 
     document.getElementById("appVersion").textContent = APP_VERSION;
-
-    // Fallback propre si l'iframe cross-origin bloque la lecture du canvas
-    (function setupLcdLayer() {
-      let mirrorActive = false;
-      function tryMirror() {
-        try {
-          const doc = calcFrame.contentDocument;
-          const srcCanvas = doc && doc.querySelector("canvas");
-          if (srcCanvas) {
-            const dstCtx = document.getElementById("lcdCanvas").getContext("2d");
-            mirrorActive = true;
-            (function loop() {
-              dstCtx.drawImage(srcCanvas, 0, 0, 320, 240);
-              requestAnimationFrame(loop);
-            })();
-          }
-        } catch {
-          // Cross-origin : on utilise le masque de bordure sans masquer l'écran réel
-          bezelMask.style.display = "none";
-          lcdWindow.style.display = "none";
-          enableCrossOriginBezelCover();
-        }
-      }
-
-      // 4 bandes couleur coque (#f5f5f7) couvrant uniquement les 4 côtés du cadre gris
-      function enableCrossOriginBezelCover() {
-        const covers = [
-          { top: "env(safe-area-inset-top, 0px)", left: "0", right: "0", height: "3.2vh" },
-          { top: "calc(env(safe-area-inset-top, 0px) + 33.2vh)", left: "0", right: "0", height: "3.4vh" },
-          { top: "env(safe-area-inset-top, 0px)", left: "0", width: "9.5vw", height: "36.6vh" },
-          { top: "env(safe-area-inset-top, 0px)", right: "0", width: "9.5vw", height: "36.6vh" }
-        ];
-        covers.forEach((pos) => {
-          const d = document.createElement("div");
-          Object.assign(d.style, {
-            position: "fixed",
-            backgroundColor: "#f5f5f7",
-            zIndex: "12",
-            pointerEvents: "none",
-            ...pos
-          });
-          document.body.appendChild(d);
-        });
-      }
-
-      calcFrame.addEventListener("load", tryMirror);
-    })();
 
     function applyPrefs(prefs) {
       root.style.setProperty("--crop-top", prefs.crop + "px");
       root.style.setProperty("--scale", (prefs.scale / 100).toFixed(2));
       root.style.setProperty("--offset-y", prefs.offset + "px");
-      root.style.setProperty("--lcd-zoom", (prefs.lcdZoom / 100).toFixed(2));
 
       cropRange.value = prefs.crop;
       scaleRange.value = prefs.scale;
       offsetRange.value = prefs.offset;
-      lcdZoomRange.value = prefs.lcdZoom;
 
       cropVal.textContent = prefs.crop + " px";
       scaleVal.textContent = prefs.scale + " %";
       offsetVal.textContent = (prefs.offset > 0 ? "+" : "") + prefs.offset + " px";
-      lcdZoomVal.textContent = prefs.lcdZoom + " %";
     }
 
     function loadPrefs() {
@@ -459,13 +344,12 @@
     let currentPrefs = loadPrefs();
     applyPrefs(currentPrefs);
 
-    [cropRange, scaleRange, offsetRange, lcdZoomRange].forEach((input) => {
+    [cropRange, scaleRange, offsetRange].forEach((input) => {
       input.addEventListener("input", () => {
         currentPrefs = {
           crop: Number(cropRange.value),
           scale: Number(scaleRange.value),
           offset: Number(offsetRange.value),
-          lcdZoom: Number(lcdZoomRange.value),
         };
         applyPrefs(currentPrefs);
         savePrefs(currentPrefs);
