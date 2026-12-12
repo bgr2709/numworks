@@ -10,7 +10,7 @@
   <title>NumWorks KhiCAS</title>
   <script>
     (async function autoCheckUpdate() {
-      const CURRENT_BUILD = "2.2";
+      const CURRENT_BUILD = "2.3";
       try {
         if (sessionStorage.getItem("nw_checked_this_boot")) return;
         sessionStorage.setItem("nw_checked_this_boot", "1");
@@ -85,7 +85,6 @@
       display: block;
     }
 
-    /* Cache couleur coque masquant uniquement le cadre gris d'origine sous le LCD agrandi */
     #lcdBezelCover {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
@@ -97,7 +96,6 @@
       pointer-events: none;
     }
 
-    /* Zone tactile sur le LCD pour ouvrir les réglages */
     #lcdTrigger {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
@@ -261,9 +259,7 @@
     ></iframe>
   </div>
 
-  <!-- Masque couleur coque recouvrant l'ancien cadre gris du haut -->
   <div id="lcdBezelCover"></div>
-
   <div id="lcdTrigger" aria-label="Appui long ou double-tap sur l'écran LCD pour les réglages"></div>
   <div id="holdRing"></div>
 
@@ -272,7 +268,7 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v2.2</span>
+          <span class="version-badge" id="appVersion">v2.3</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
@@ -315,15 +311,15 @@
       </div>
 
       <p class="hint">
-        Mode local actif • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD pour ouvrir ce menu.
+        Anti-téléchargement nwstore.nws actif • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD.
       </p>
     </div>
   </div>
 
   <script>
-    const APP_VERSION = "v2.2";
+    const APP_VERSION = "v2.3";
     const DEFAULTS = { lcdWidth: 96, crop: 158, scale: 108, kbdOffset: 0 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v22";
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v23";
 
     const root = document.documentElement;
     const lcdWidthRange = document.getElementById("lcdWidthRange");
@@ -344,19 +340,64 @@
 
     document.getElementById("appVersion").textContent = APP_VERSION;
 
+    // Bloque les dialogues et le téléchargement automatique de nwstore.nws dans l'iframe
+    function installFrameGuards(win, doc) {
+      if (!win || !doc || win.__nwGuardsInstalled) return;
+      win.__nwGuardsInstalled = true;
+
+      win.confirm = function () { return false; };
+      win.alert = function () {};
+
+      const origAnchorClick = win.HTMLAnchorElement.prototype.click;
+      win.HTMLAnchorElement.prototype.click = function () {
+        const dl = (this.getAttribute("download") || "").toLowerCase();
+        const href = (this.getAttribute("href") || "").toLowerCase();
+        if (dl.endsWith(".nws") || href.startsWith("blob:")) {
+          return; // Bloque l'ouverture de nwstore.nws sur iOS
+        }
+        return origAnchorClick.apply(this, arguments);
+      };
+
+      doc.addEventListener("click", (e) => {
+        const a = e.target && e.target.closest ? e.target.closest("a") : null;
+        if (a) {
+          const dl = (a.getAttribute("download") || "").toLowerCase();
+          const href = (a.getAttribute("href") || "").toLowerCase();
+          if (dl.endsWith(".nws") || href.startsWith("blob:")) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        }
+      }, true);
+    }
+
+    // Détecte le vrai canvas actif (celui dont l'ID/classe ou les pixels sont dessinés)
+    function findActiveCanvas(doc) {
+      const canvases = Array.from(doc.querySelectorAll("canvas"));
+      if (canvases.length === 0) return null;
+      if (canvases.length === 1) return canvases[0];
+
+      // Cherche d'abord un canvas nommé #canvas ou visible avec dimensions 320x240
+      const byId = doc.getElementById("canvas");
+      if (byId) return byId;
+
+      // Sinon prend le dernier canvas du DOM (souvent le calque actif au-dessus du fond)
+      return canvases[canvases.length - 1];
+    }
+
     function injectCustomSkin(prefs) {
       try {
         const win = calcFrame.contentWindow;
         const doc = calcFrame.contentDocument;
         if (!doc || !doc.head) return;
 
-        // Désactive le prompt de restauration au démarrage
-        if (win) {
-          win.confirm = function () { return false; };
+        installFrameGuards(win, doc);
+
+        const activeCanvas = findActiveCanvas(doc);
+        if (activeCanvas) {
+          activeCanvas.setAttribute("data-nw-active-lcd", "1");
         }
 
-        // Laisse intact le flux naturel du clavier (pas de positionnement forcé sur les conteneurs)
-        // et extrait UNIQUEMENT le <canvas> pour le placer en haut en pleine largeur
         let styleEl = doc.getElementById("nw-custom-skin");
         if (!styleEl) {
           styleEl = doc.createElement("style");
@@ -372,7 +413,12 @@
             background-color: #f5f5f7 !important;
             overflow: hidden !important;
           }
-          canvas {
+          /* Masque tout autre canvas parasite pour éviter un écran blanc par-dessus */
+          canvas:not([data-nw-active-lcd="1"]) {
+            opacity: 0 !important;
+            pointer-events: none !important;
+          }
+          canvas[data-nw-active-lcd="1"] {
             position: fixed !important;
             top: calc(${prefs.crop}px + 6px - ${prefs.kbdOffset}px) !important;
             left: 50% !important;
@@ -383,11 +429,12 @@
             border: 0 !important;
             border-radius: 10px !important;
             box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08) !important;
+            background: transparent !important;
+            opacity: 1 !important;
             z-index: 9999 !important;
           }
         `;
 
-        // Ajuste le cache du cadre gris et la zone tactile exactement à la hauteur du LCD agrandi
         const coverHeight = `calc(${lcdH}vw + 14px)`;
         lcdBezelCover.style.height = coverHeight;
         lcdTrigger.style.height = coverHeight;
@@ -432,8 +479,9 @@
 
     calcFrame.addEventListener("load", () => {
       injectCustomSkin(currentPrefs);
-      setTimeout(() => injectCustomSkin(currentPrefs), 300);
-      setTimeout(() => injectCustomSkin(currentPrefs), 1000);
+      setTimeout(() => injectCustomSkin(currentPrefs), 250);
+      setTimeout(() => injectCustomSkin(currentPrefs), 900);
+      setTimeout(() => injectCustomSkin(currentPrefs), 2000);
     });
 
     [lcdWidthRange, cropRange, scaleRange, kbdOffsetRange].forEach((input) => {
