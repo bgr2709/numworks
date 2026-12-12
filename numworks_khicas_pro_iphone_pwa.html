@@ -14,6 +14,8 @@
       --crop-top: 158px;
       --offset-y: 0px;
       --scale: 1.08;
+      --lcd-zoom: 1.14;
+      --lcd-shift-y: 0px;
     }
 
     * {
@@ -43,11 +45,11 @@
       right: 0;
       height: env(safe-area-inset-top, 0px);
       background-color: var(--bg);
-      z-index: 40;
+      z-index: 45;
       pointer-events: none;
     }
 
-    /* Conteneur verrouillé plein écran */
+    /* Conteneur principal (clavier + base) */
     #viewport {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
@@ -62,7 +64,7 @@
       z-index: 1;
     }
 
-    /* Fenêtre d'affichage de l'émulateur UGA */
+    /* Fenêtre principale de l'émulateur UGA */
     #calcFrame {
       width: 100vw;
       height: calc(100dvh - env(safe-area-inset-top, 0px) + var(--crop-top));
@@ -73,13 +75,56 @@
       display: block;
     }
 
-    /* Zone transparente calée exactement sur l'écran LCD de la NumWorks (sous la Dynamic Island) */
+    /* Cache couleur coque qui recouvre le cadre gris d'origine autour du LCD */
+    #bezelMask {
+      position: fixed;
+      top: env(safe-area-inset-top, 0px);
+      left: 0;
+      right: 0;
+      height: 36vh;
+      background-color: var(--bg);
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* Fenêtre LCD agrandie et débarrassée de son cadre gris */
+    #lcdWindow {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 1.4vh);
+      left: 3.5vw;
+      width: 93vw;
+      height: 33.5vh;
+      border-radius: 10px;
+      overflow: hidden;
+      z-index: 15;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+      pointer-events: none;
+    }
+
+    /* Rognage interne du cadre gris (top/right/bottom/left) + agrandissement LCD */
+    #lcdClip {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0px round 10px);
+      transform-origin: top center;
+      transform: scale(var(--lcd-zoom)) translateY(var(--lcd-shift-y));
+    }
+
+    #lcdCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: auto;
+    }
+
+    /* Zone transparente calée sur l'écran LCD pour ouvrir les réglages */
     #lcdTrigger {
       position: fixed;
-      top: calc(env(safe-area-inset-top, 0px) + 5vh);
-      left: 8vw;
-      width: 84vw;
-      height: 30vh;
+      top: calc(env(safe-area-inset-top, 0px) + 1.4vh);
+      left: 3.5vw;
+      width: 93vw;
+      height: 33.5vh;
       z-index: 50;
       background: rgba(0, 0, 0, 0.001);
       touch-action: none;
@@ -144,11 +189,28 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 16px;
+      gap: 8px;
+    }
+
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
 
     .sheet-title {
       font-size: 17px;
       font-weight: 700;
+    }
+
+    .version-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: #6e6e73;
+      background: #f2f2f7;
+      padding: 3px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.2px;
     }
 
     .close-btn {
@@ -162,7 +224,7 @@
     }
 
     .control-group {
-      margin-bottom: 14px;
+      margin-bottom: 13px;
     }
 
     .control-label {
@@ -171,7 +233,7 @@
       font-size: 13px;
       font-weight: 600;
       color: #3a3a3c;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
 
     input[type="range"] {
@@ -183,7 +245,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-top: 16px;
+      margin-top: 14px;
     }
 
     .action-btn {
@@ -222,16 +284,37 @@
     ></iframe>
   </div>
 
-  <!-- Zone d'appui long / double-tap calée sur l'écran LCD de la NumWorks -->
-  <div id="lcdTrigger" aria-label="Maintenir appuyé ou double-taper sur l'écran de la calculatrice pour les options"></div>
+  <!-- Masque du cadre gris autour du LCD -->
+  <div id="bezelMask"></div>
+
+  <!-- Zone d'affichage LCD agrandie sans cadre gris -->
+  <div id="lcdWindow">
+    <div id="lcdClip">
+      <canvas id="lcdCanvas" width="320" height="240"></canvas>
+    </div>
+  </div>
+
+  <!-- Zone tactile d'appui long / double-tap sur le LCD -->
+  <div id="lcdTrigger" aria-label="Maintenir appuyé ou double-taper sur l'écran LCD pour les options"></div>
   <div id="holdRing"></div>
 
   <!-- Menu d'options -->
   <div id="settingsOverlay">
     <div id="settingsSheet">
       <div class="sheet-header">
-        <span class="sheet-title">Réglages NumWorks KhiCAS</span>
+        <div class="title-wrap">
+          <span class="sheet-title">NumWorks KhiCAS</span>
+          <span class="version-badge" id="appVersion">v1.4</span>
+        </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Agrandissement écran LCD (sans cadre)</span>
+          <span id="lcdZoomVal">114 %</span>
+        </div>
+        <input type="range" id="lcdZoomRange" min="100" max="130" value="114" />
       </div>
 
       <div class="control-group">
@@ -244,7 +327,7 @@
 
       <div class="control-group">
         <div class="control-label">
-          <span>Zoom largeur / bord à bord</span>
+          <span>Zoom largeur globale</span>
           <span id="scaleVal">108 %</span>
         </div>
         <input type="range" id="scaleRange" min="95" max="125" value="108" />
@@ -252,7 +335,7 @@
 
       <div class="control-group">
         <div class="control-label">
-          <span>Décalage vertical fin</span>
+          <span>Décalage vertical clavier</span>
           <span id="offsetVal">0 px</span>
         </div>
         <input type="range" id="offsetRange" min="-50" max="50" value="0" />
@@ -264,39 +347,98 @@
       </div>
 
       <p class="hint">
-        Accès rapide : <strong>appui long (0,5 s)</strong> ou <strong>double-tap</strong> n'importe où sur l'écran LCD de la calculatrice.
+        Accès réglages : <strong>appui long (0,5 s)</strong> ou <strong>double-tap</strong> sur l'écran LCD.
       </p>
     </div>
   </div>
 
   <script>
-    const DEFAULTS = { crop: 158, scale: 108, offset: 0 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v4";
+    const APP_VERSION = "v1.4";
+    const DEFAULTS = { crop: 158, scale: 108, offset: 0, lcdZoom: 114 };
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v5";
 
     const root = document.documentElement;
     const cropRange = document.getElementById("cropRange");
     const scaleRange = document.getElementById("scaleRange");
     const offsetRange = document.getElementById("offsetRange");
+    const lcdZoomRange = document.getElementById("lcdZoomRange");
+
     const cropVal = document.getElementById("cropVal");
     const scaleVal = document.getElementById("scaleVal");
     const offsetVal = document.getElementById("offsetVal");
+    const lcdZoomVal = document.getElementById("lcdZoomVal");
+
     const overlay = document.getElementById("settingsOverlay");
     const lcdTrigger = document.getElementById("lcdTrigger");
     const holdRing = document.getElementById("holdRing");
     const calcFrame = document.getElementById("calcFrame");
+    const bezelMask = document.getElementById("bezelMask");
+    const lcdWindow = document.getElementById("lcdWindow");
+
+    document.getElementById("appVersion").textContent = APP_VERSION;
+
+    // Fallback propre si l'iframe cross-origin bloque la lecture du canvas
+    (function setupLcdLayer() {
+      let mirrorActive = false;
+      function tryMirror() {
+        try {
+          const doc = calcFrame.contentDocument;
+          const srcCanvas = doc && doc.querySelector("canvas");
+          if (srcCanvas) {
+            const dstCtx = document.getElementById("lcdCanvas").getContext("2d");
+            mirrorActive = true;
+            (function loop() {
+              dstCtx.drawImage(srcCanvas, 0, 0, 320, 240);
+              requestAnimationFrame(loop);
+            })();
+          }
+        } catch {
+          // Cross-origin : on utilise le masque de bordure sans masquer l'écran réel
+          bezelMask.style.display = "none";
+          lcdWindow.style.display = "none";
+          enableCrossOriginBezelCover();
+        }
+      }
+
+      // 4 bandes couleur coque (#f5f5f7) couvrant uniquement les 4 côtés du cadre gris
+      function enableCrossOriginBezelCover() {
+        const covers = [
+          { top: "env(safe-area-inset-top, 0px)", left: "0", right: "0", height: "3.2vh" },
+          { top: "calc(env(safe-area-inset-top, 0px) + 33.2vh)", left: "0", right: "0", height: "3.4vh" },
+          { top: "env(safe-area-inset-top, 0px)", left: "0", width: "9.5vw", height: "36.6vh" },
+          { top: "env(safe-area-inset-top, 0px)", right: "0", width: "9.5vw", height: "36.6vh" }
+        ];
+        covers.forEach((pos) => {
+          const d = document.createElement("div");
+          Object.assign(d.style, {
+            position: "fixed",
+            backgroundColor: "#f5f5f7",
+            zIndex: "12",
+            pointerEvents: "none",
+            ...pos
+          });
+          document.body.appendChild(d);
+        });
+      }
+
+      calcFrame.addEventListener("load", tryMirror);
+    })();
 
     function applyPrefs(prefs) {
       root.style.setProperty("--crop-top", prefs.crop + "px");
       root.style.setProperty("--scale", (prefs.scale / 100).toFixed(2));
       root.style.setProperty("--offset-y", prefs.offset + "px");
+      root.style.setProperty("--lcd-zoom", (prefs.lcdZoom / 100).toFixed(2));
 
       cropRange.value = prefs.crop;
       scaleRange.value = prefs.scale;
       offsetRange.value = prefs.offset;
+      lcdZoomRange.value = prefs.lcdZoom;
 
       cropVal.textContent = prefs.crop + " px";
       scaleVal.textContent = prefs.scale + " %";
       offsetVal.textContent = (prefs.offset > 0 ? "+" : "") + prefs.offset + " px";
+      lcdZoomVal.textContent = prefs.lcdZoom + " %";
     }
 
     function loadPrefs() {
@@ -317,12 +459,13 @@
     let currentPrefs = loadPrefs();
     applyPrefs(currentPrefs);
 
-    [cropRange, scaleRange, offsetRange].forEach((input) => {
+    [cropRange, scaleRange, offsetRange, lcdZoomRange].forEach((input) => {
       input.addEventListener("input", () => {
         currentPrefs = {
           crop: Number(cropRange.value),
           scale: Number(scaleRange.value),
           offset: Number(offsetRange.value),
+          lcdZoom: Number(lcdZoomRange.value),
         };
         applyPrefs(currentPrefs);
         savePrefs(currentPrefs);
@@ -348,7 +491,7 @@
       if (e.target === overlay) overlay.classList.remove("open");
     });
 
-    // Appui long (500 ms) + double-tap de secours sur l'écran LCD
+    // Appui long (500 ms) + double-tap sur l'écran LCD
     let holdTimer = null;
     let startX = 0;
     let startY = 0;
@@ -400,12 +543,10 @@
     lcdTrigger.addEventListener("touchend", cancelHold);
     lcdTrigger.addEventListener("touchcancel", cancelHold);
 
-    // Support souris sur ordinateur
     lcdTrigger.addEventListener("mousedown", (e) => startHold(e.clientX, e.clientY));
     lcdTrigger.addEventListener("mouseup", cancelHold);
     lcdTrigger.addEventListener("mouseleave", cancelHold);
 
-    // Bloquer tout défilement parasite sur iOS
     document.addEventListener("touchmove", (e) => {
       if (!overlay.classList.contains("open")) {
         e.preventDefault();
