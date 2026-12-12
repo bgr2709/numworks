@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <!-- Optimisation plein écran iPhone (encoche, Dynamic Island, barre d'accueil) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  
+  <!-- Métadonnées WebApp / PWA pour Safari iOS -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NumWorks CAS" />
+  <meta name="theme-color" content="#f5f5f7" />
+  
+  <title>NumWorks + KhiCAS — Édition Plein Écran iPhone</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Police Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            numworks: {
+              yellow: '#FFB703',
+              dark: '#09090b',
+              card: '#18181b',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Verrouillage absolu du viewport iOS : aucun défilement, aucun rebond, aucun callout natif */
+    html, body {
+      position: fixed;
+      inset: 0;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #f5f5f7;
+      overscroll-behavior: none;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Conteneur fixe strictement rogné */
+    #app-viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #f5f5f7;
+      touch-action: none;
+    }
+
+    #numworksFrame {
+      border: 0;
+      display: block;
+      background-color: #f5f5f7;
+      touch-action: manipulation;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    /* Masque opaque plein sous la Dynamic Island / barre d'état iOS (supprime le flou Safari et le titre Upsilon résiduel) */
+    #statusBarShield {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background-color: #f5f5f7;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    /* Transitions du tiroir modal style iOS */
+    .sheet-backdrop {
+      transition: opacity 0.25s ease;
+    }
+    .sheet-panel {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Bordures tactiles invisibles pour appui long sans bloquer le clavier central */
+    .edge-longpress-zone {
+      position: fixed;
+      z-index: 20;
+      background: transparent;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-[#f5f5f7] text-zinc-900 antialiased">
+
+  <!-- Conteneur principal fixe sans défilement ni bande noire -->
+  <main id="app-viewport">
+
+    <!-- Bandeau opaque épousant exactement la safe-area iOS (Dynamic Island) sans effet de flou -->
+    <div id="statusBarShield" aria-hidden="true"></div>
+
+    <!-- Wrapper transformé par JS pour rogner définitivement le bandeau supérieur -->
+    <div id="simulatorScaler" class="fixed top-0 left-0 origin-top-left will-change-transform">
+      <iframe
+        id="numworksFrame"
+        src="https://www-fourier.univ-grenoble-alpes.fr/~parisse/numworks/simulator.html"
+        title="Simulateur NumWorks avec KhiCAS"
+        scrolling="no"
+        allow="clipboard-read; clipboard-write; fullscreen"
+        loading="eager"
+      ></iframe>
+    </div>
+
+    <!-- Zones périphériques invisibles pour appui long (550 ms) sans gêner les touches de la calculatrice -->
+    <div class="edge-longpress-zone top-0 left-0 right-0" style="height: max(44px, env(safe-area-inset-top));" aria-hidden="true"></div>
+    <div class="edge-longpress-zone bottom-0 left-0 right-0" style="height: max(24px, env(safe-area-inset-bottom));" aria-hidden="true"></div>
+    <div class="edge-longpress-zone top-0 bottom-0 left-0 w-[14px]" aria-hidden="true"></div>
+    <div class="edge-longpress-zone top-0 bottom-0 right-0 w-[14px]" aria-hidden="true"></div>
+
+    <!-- Indicateur visuel discret d'appui long -->
+    <div id="longPressRing" class="fixed z-40 pointer-events-none opacity-0 scale-75 transition-opacity duration-150 -translate-x-1/2 -translate-y-1/2">
+      <div class="w-12 h-12 rounded-full bg-zinc-900/80 backdrop-blur-md border border-white/20 shadow-xl flex items-center justify-center">
+        <svg class="w-8 h-8 -rotate-90" viewBox="0 0 36 36">
+          <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="3"></circle>
+          <circle id="longPressProgress" cx="18" cy="18" r="14" fill="none" stroke="#FFB703" stroke-width="3" stroke-linecap="round" stroke-dasharray="88" stroke-dashoffset="88"></circle>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Écran de chargement initial assorti à la coque NumWorks -->
+    <div id="loaderOverlay" class="fixed inset-0 z-30 bg-[#f5f5f7] flex flex-col items-center justify-center p-6 text-center transition-opacity duration-300">
+      <div class="w-12 h-12 rounded-2xl bg-amber-400/20 border border-amber-500/30 flex items-center justify-center mb-3">
+        <svg class="w-6 h-6 text-amber-500 animate-spin" viewBox="0 0 24 24" fill="none">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+          <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+        </svg>
+      </div>
+      <h1 class="text-sm font-semibold text-zinc-900 mb-1">NumWorks + KhiCAS</h1>
+      <p class="text-[11px] text-zinc-500 max-w-xs leading-relaxed">
+        Appui long (0,5 s) sur le bord de l'écran pour ouvrir les réglages.
+      </p>
+    </div>
+
+  </main>
+
+  <!-- Toast de notification discret -->
+  <div id="toastBanner" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300">
+    <div class="px-4 py-2.5 rounded-2xl bg-zinc-900/95 border border-white/15 text-xs font-medium text-zinc-100 shadow-2xl backdrop-blur-md flex items-center gap-2 whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMessage">Action effectuée</span>
+    </div>
+  </div>
+
+  <!-- Menu d'options natif style iOS (Bottom Sheet) -->
+  <div id="optionsModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <!-- Fond sombre flouté -->
+    <div id="modalBackdrop" class="sheet-backdrop absolute inset-0 bg-black/60 backdrop-blur-sm opacity-0"></div>
+
+    <!-- Panneau coulissant depuis le bas -->
+    <div id="modalPanel" class="sheet-panel absolute inset-x-0 bottom-0 max-w-lg mx-auto bg-zinc-900 text-zinc-100 border-t border-white/10 rounded-t-3xl p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl translate-y-full">
+      
+      <!-- Poignée de glissement iOS -->
+      <div class="w-10 h-1.5 bg-zinc-700 rounded-full mx-auto mb-4"></div>
+
+      <!-- En-tête du menu -->
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 id="modalTitle" class="text-base font-bold text-white flex items-center gap-2">
+            <span>Options NumWorks CAS</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">Xcas</span>
+          </h2>
+          <p class="text-xs text-zinc-400 mt-0.5">Moteur Giac de Bernard Parisse · Affichage iPhone</p>
+        </div>
+        <button id="closeModalBtn" type="button" class="w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 active:scale-90 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Contenu défilable si petit écran -->
+      <div class="space-y-3 max-h-[72dvh] overflow-y-auto pr-0.5">
+
+        <!-- Rappel raccourci KhiCAS -->
+        <div class="p-3.5 rounded-2xl bg-amber-400/10 border border-amber-400/25 flex items-start gap-3">
+          <div class="w-8 h-8 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0 mt-0.5 font-bold text-sm">
+            ←
+          </div>
+          <div class="text-xs leading-relaxed text-zinc-200">
+            <span class="font-semibold text-amber-300 block mb-0.5">Accéder à Xcas / tabvar()</span>
+            Depuis l'écran d'accueil de la NumWorks, appuyez sur la touche <kbd class="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-600 text-white font-mono text-[11px]">Back</kbd> (flèche retour sous le pavé directionnel) pour lancer <strong>KhiCAS</strong>.
+          </div>
+        </div>
+
+        <!-- Réglage du cadrage & rognage des menus du haut -->
+        <div class="p-3.5 rounded-2xl bg-zinc-800/70 border border-white/5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-zinc-200">Cadrage bord à bord</span>
+            <button id="resetCropBtn" type="button" class="text-[11px] font-medium text-amber-400 hover:underline">Réinitialiser</button>
+          </div>
+
+          <!-- Sélecteur de mode d'affichage -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="modeFillBtn" type="button" class="py-2 px-3 rounded-xl text-xs font-medium border transition flex items-center justify-center gap-1.5 bg-amber-400 text-zinc-950 border-amber-400 font-semibold">
+              <span>Remplir</span>
+            </button>
+            <button id="modeFitBtn" type="button" class="py-2 px-3 rounded-xl text-xs font-medium border transition flex items-center justify-center gap-1.5 bg-zinc-900 text-zinc-300 border-white/10 hover:bg-zinc-800">
+              <span>Adapter</span>
+            </button>
+          </div>
+
+          <!-- Curseur 1 : Rognage haut (Menu d'origine) -->
+          <div>
+            <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+              <span>Rognage haut (Menu d'origine)</span>
+              <span id="cropValueLabel" class="font-mono text-amber-400">138 px</span>
+            </div>
+            <input
+              id="topCropSlider"
+              type="range"
+              min="80"
+              max="260"
+              step="1"
+              value="138"
+              class="w-full accent-amber-400 h-1.5 bg-zinc-700 rounded-lg cursor-pointer"
+            />
+          </div>
+
+          <!-- Curseur 2 : Décalage vertical fin -->
+          <div>
+            <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+              <span>Décalage vertical fin</span>
+              <span id="offsetValueLabel" class="font-mono text-zinc-300">0 px</span>
+            </div>
+            <input
+              id="verticalOffsetSlider"
+              type="range"
+              min="-60"
+              max="60"
+              step="1"
+              value="0"
+              class="w-full accent-amber-400 h-1.5 bg-zinc-700 rounded-lg cursor-pointer"
+            />
+          </div>
+
+          <!-- Curseur 3 : Zoom / Échelle -->
+          <div>
+            <div class="flex justify-between text-[11px] text-zinc-400 mb-1">
+              <span>Zoom / Échelle</span>
+              <span id="zoomValueLabel" class="font-mono text-zinc-300">100 %</span>
+            </div>
+            <input
+              id="zoomSlider"
+              type="range"
+              min="85"
+              max="135"
+              step="1"
+              value="100"
+              class="w-full accent-amber-400 h-1.5 bg-zinc-700 rounded-lg cursor-pointer"
+            />
+          </div>
+        </div>
+
+        <!-- Actions rapides -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="reloadSimBtn" type="button" class="p-3 rounded-2xl bg-zinc-800/80 hover:bg-zinc-800 border border-white/5 flex items-center gap-2.5 text-left active:scale-98 transition">
+            <div class="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
+            </div>
+            <div>
+              <div class="text-xs font-semibold text-white">Recharger</div>
+              <div class="text-[10px] text-zinc-400">Relancer l'émulateur</div>
+            </div>
+          </button>
+
+          <button id="wakeLockBtn" type="button" class="p-3 rounded-2xl bg-zinc-800/80 hover:bg-zinc-800 border border-white/5 flex items-center gap-2.5 text-left active:scale-98 transition">
+            <div id="wakeLockIconBox" class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+              </svg>
+            </div>
+            <div>
+              <div class="text-xs font-semibold text-white">Écran actif</div>
+              <div id="wakeLockStatus" class="text-[10px] text-zinc-400">Empêcher la veille</div>
+            </div>
+          </button>
+        </div>
+
+        <!-- Ouvrir la source officielle & Installation PWA -->
+        <div class="p-3.5 rounded-2xl bg-zinc-800/60 border border-white/5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-white">Installer comme App iPhone (PWA)</span>
+            <span class="text-[10px] text-zinc-400">Safari iOS</span>
+          </div>
+          <ol class="text-[11px] text-zinc-300 space-y-1 list-decimal list-inside leading-relaxed">
+            <li>Appuyez sur le bouton <strong>Partager</strong> <span class="inline-block px-1.5 py-0.2 bg-zinc-700 rounded text-zinc-200">↑</span> en bas de Safari.</li>
+            <li>Sélectionnez <strong>Sur l'écran d'accueil</strong>.</li>
+            <li>Lancez l'icône <strong>NumWorks CAS</strong> en plein écran natif.</li>
+          </ol>
+
+          <div class="pt-2 border-t border-white/5 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-zinc-400">Accès direct serveur UGA :</span>
+            <a
+              href="https://www-fourier.univ-grenoble-alpes.fr/~parisse/numworks/simulator.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-700/80 hover:bg-zinc-700 text-xs font-medium text-white transition"
+            >
+              <span>Ouvrir dans un onglet</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+              </svg>
+            </a>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Configuration et état de l'enveloppe PWA NumWorks + KhiCAS
+     */
+    const SIMULATOR_URL = "https://www-fourier.univ-grenoble-alpes.fr/~parisse/numworks/simulator.html";
+    
+    // Dimensions calibrées sur la coque du simulateur NumWorks (du bord supérieur de l'écran jusqu'à la ligne EXE)
+    const BASE_SIM_WIDTH = 380;
+    const BASE_SIM_HEIGHT = 960;
+    const BASE_VISIBLE_HEIGHT = 755;
+    const DEFAULT_TOP_CROP = 138;
+    const DEFAULT_VERTICAL_OFFSET = 0;
+    const DEFAULT_ZOOM_PCT = 100;
+
+    const state = {
+      fitMode: localStorage.getItem('nw_fitMode_v5') || 'fill',
+      topCropPx: parseInt(localStorage.getItem('nw_topCropPx_v5') || String(DEFAULT_TOP_CROP), 10),
+      verticalOffsetPx: parseInt(localStorage.getItem('nw_verticalOffsetPx_v5') || String(DEFAULT_VERTICAL_OFFSET), 10),
+      zoomPct: parseInt(localStorage.getItem('nw_zoomPct_v5') || String(DEFAULT_ZOOM_PCT), 10),
+      wakeLock: null,
+      isModalOpen: false,
+      lastCornerTapTime: 0,
+      longPressTimer: null,
+      longPressAnimFrame: null,
+    };
+
+    // Références DOM
+    const elements = {
+      appViewport: document.getElementById('app-viewport'),
+      simulatorScaler: document.getElementById('simulatorScaler'),
+      numworksFrame: document.getElementById('numworksFrame'),
+      edgeZones: document.querySelectorAll('.edge-longpress-zone'),
+      longPressRing: document.getElementById('longPressRing'),
+      longPressProgress: document.getElementById('longPressProgress'),
+      loaderOverlay: document.getElementById('loaderOverlay'),
+      optionsModal: document.getElementById('optionsModal'),
+      modalBackdrop: document.getElementById('modalBackdrop'),
+      modalPanel: document.getElementById('modalPanel'),
+      closeModalBtn: document.getElementById('closeModalBtn'),
+      modeFitBtn: document.getElementById('modeFitBtn'),
+      modeFillBtn: document.getElementById('modeFillBtn'),
+      topCropSlider: document.getElementById('topCropSlider'),
+      verticalOffsetSlider: document.getElementById('verticalOffsetSlider'),
+      zoomSlider: document.getElementById('zoomSlider'),
+      cropValueLabel: document.getElementById('cropValueLabel'),
+      offsetValueLabel: document.getElementById('offsetValueLabel'),
+      zoomValueLabel: document.getElementById('zoomValueLabel'),
+      resetCropBtn: document.getElementById('resetCropBtn'),
+      reloadSimBtn: document.getElementById('reloadSimBtn'),
+      wakeLockBtn: document.getElementById('wakeLockBtn'),
+      wakeLockStatus: document.getElementById('wakeLockStatus'),
+      wakeLockIconBox: document.getElementById('wakeLockIconBox'),
+      toastBanner: document.getElementById('toastBanner'),
+      toastMessage: document.getElementById('toastMessage'),
+    };
+
+    /**
+     * Affiche une notification temporaire non bloquante
+     */
+    let toastTimeout = null;
+    function showToast(message) {
+      elements.toastMessage.textContent = message;
+      elements.toastBanner.classList.remove('opacity-0', 'translate-y-3');
+      elements.toastBanner.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        elements.toastBanner.classList.add('opacity-0', 'translate-y-3');
+        elements.toastBanner.classList.remove('opacity-100', 'translate-y-0');
+      }, 2400);
+    }
+
+    /**
+     * Calcule l'échelle et le décalage vertical fixe pour couper définitivement le bandeau supérieur
+     * et remplir tout l'écran de l'iPhone bord à bord
+     */
+    function updateSimulatorLayout() {
+      const availW = window.innerWidth || document.documentElement.clientWidth;
+      const availH = window.innerHeight || document.documentElement.clientHeight;
+      const safeTop = parseFloat(getComputedStyle(document.getElementById('statusBarShield')).height) || 0;
+      const usableH = Math.max(320, availH - safeTop);
+      const zoomFactor = state.zoomPct / 100;
+
+      const scaleX = (availW / BASE_SIM_WIDTH) * zoomFactor;
+      const scaleY = (usableH / BASE_VISIBLE_HEIGHT) * zoomFactor;
+
+      let finalScaleX = scaleX;
+      let finalScaleY = scaleY;
+      let offsetX = (availW - BASE_SIM_WIDTH * finalScaleX) / 2;
+
+      if (state.fitMode === 'fit') {
+        const uniformScale = Math.min(scaleX, scaleY);
+        finalScaleX = uniformScale;
+        finalScaleY = uniformScale;
+        offsetX = (availW - BASE_SIM_WIDTH * uniformScale) / 2;
+      }
+
+      elements.numworksFrame.style.width = `${BASE_SIM_WIDTH}px`;
+      elements.numworksFrame.style.height = `${BASE_SIM_HEIGHT}px`;
+
+      // Positionne le bord supérieur de la coque juste sous la Dynamic Island, sans le titre Upsilon ni flou
+      const translateY = safeTop - (state.topCropPx * finalScaleY) + state.verticalOffsetPx;
+
+      elements.simulatorScaler.style.width = `${BASE_SIM_WIDTH}px`;
+      elements.simulatorScaler.style.height = `${BASE_SIM_HEIGHT}px`;
+      elements.simulatorScaler.style.transform = `translate3d(${offsetX}px, ${translateY}px, 0) scale(${finalScaleX}, ${finalScaleY})`;
+      elements.simulatorScaler.style.transformOrigin = 'top left';
+
+      // Mise à jour des contrôles du panneau
+      elements.topCropSlider.value = state.topCropPx;
+      elements.verticalOffsetSlider.value = state.verticalOffsetPx;
+      elements.zoomSlider.value = state.zoomPct;
+      elements.cropValueLabel.textContent = `${state.topCropPx} px`;
+      elements.offsetValueLabel.textContent = `${state.verticalOffsetPx > 0 ? '+' : ''}${state.verticalOffsetPx} px`;
+      elements.zoomValueLabel.textContent = `${state.zoomPct} %`;
+      updateModeButtonsUI();
+    }
+
+    function updateModeButtonsUI() {
+      const activeClasses = ['bg-amber-400', 'text-zinc-950', 'border-amber-400', 'font-semibold'];
+      const inactiveClasses = ['bg-zinc-900', 'text-zinc-300', 'border-white/10'];
+
+      if (state.fitMode === 'fit') {
+        elements.modeFitBtn.classList.add(...activeClasses);
+        elements.modeFitBtn.classList.remove(...inactiveClasses);
+        elements.modeFillBtn.classList.add(...inactiveClasses);
+        elements.modeFillBtn.classList.remove(...activeClasses);
+      } else {
+        elements.modeFillBtn.classList.add(...activeClasses);
+        elements.modeFillBtn.classList.remove(...inactiveClasses);
+        elements.modeFitBtn.classList.add(...inactiveClasses);
+        elements.modeFitBtn.classList.remove(...activeClasses);
+      }
+    }
+
+    /**
+     * Gestion du menu d'options (Bottom Sheet iOS)
+     */
+    function openOptionsModal() {
+      if (state.isModalOpen) return;
+      state.isModalOpen = true;
+
+      elements.optionsModal.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        elements.modalBackdrop.classList.remove('opacity-0');
+        elements.modalBackdrop.classList.add('opacity-100');
+        elements.modalPanel.classList.remove('translate-y-full');
+        elements.modalPanel.classList.add('translate-y-0');
+      });
+    }
+
+    function closeOptionsModal() {
+      if (!state.isModalOpen) return;
+      state.isModalOpen = false;
+
+      elements.modalBackdrop.classList.remove('opacity-100');
+      elements.modalBackdrop.classList.add('opacity-0');
+      elements.modalPanel.classList.remove('translate-y-0');
+      elements.modalPanel.classList.add('translate-y-full');
+
+      setTimeout(() => {
+        if (!state.isModalOpen) {
+          elements.optionsModal.classList.add('hidden');
+        }
+      }, 320);
+    }
+
+    /**
+     * Gestion de l'appui long (550 ms) sur les zones périphériques (safe-area haut/bas et bords latéraux)
+     * avec indicateur visuel de progression, sans jamais bloquer le clavier central ni déclencher les popups Safari.
+     */
+    function cancelEdgeLongPress() {
+      if (state.longPressTimer) {
+        clearTimeout(state.longPressTimer);
+        state.longPressTimer = null;
+      }
+      if (state.longPressAnimFrame) {
+        cancelAnimationFrame(state.longPressAnimFrame);
+        state.longPressAnimFrame = null;
+      }
+      elements.longPressRing.classList.add('opacity-0', 'scale-75');
+      elements.longPressRing.classList.remove('opacity-100', 'scale-100');
+      elements.longPressProgress.style.strokeDashoffset = '88';
+    }
+
+    function startEdgeLongPress(clientX, clientY) {
+      cancelEdgeLongPress();
+      const DURATION = 550;
+      const startTime = performance.now();
+
+      // Positionne l'anneau visuel à proximité du doigt (ramené dans l'écran)
+      const safeX = Math.min(window.innerWidth - 32, Math.max(32, clientX));
+      const safeY = Math.min(window.innerHeight - 32, Math.max(36, clientY));
+      elements.longPressRing.style.left = `${safeX}px`;
+      elements.longPressRing.style.top = `${safeY}px`;
+      elements.longPressRing.classList.remove('opacity-0', 'scale-75');
+      elements.longPressRing.classList.add('opacity-100', 'scale-100');
+
+      const tick = (now) => {
+        const elapsed = now - startTime;
+        const progress = Math.min(1, elapsed / DURATION);
+        elements.longPressProgress.style.strokeDashoffset = String(88 * (1 - progress));
+        if (progress < 1) {
+          state.longPressAnimFrame = requestAnimationFrame(tick);
+        }
+      };
+      state.longPressAnimFrame = requestAnimationFrame(tick);
+
+      state.longPressTimer = setTimeout(() => {
+        cancelEdgeLongPress();
+        openOptionsModal();
+      }, DURATION);
+    }
+
+    function setupNonIntrusiveGestures() {
+      // 1. Appui long (550 ms) sur les bordures périphériques invisibles
+      elements.edgeZones.forEach((zone) => {
+        zone.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            e.preventDefault();
+            const touch = e.touches[0];
+            startEdgeLongPress(touch.clientX, touch.clientY);
+          } else {
+            cancelEdgeLongPress();
+          }
+        }, { passive: false });
+
+        zone.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+        }, { passive: false });
+
+        zone.addEventListener('touchend', cancelEdgeLongPress, { passive: true });
+        zone.addEventListener('touchcancel', cancelEdgeLongPress, { passive: true });
+
+        // Support souris sur desktop / simulateur
+        zone.addEventListener('mousedown', (e) => {
+          if (e.button === 0) {
+            startEdgeLongPress(e.clientX, e.clientY);
+          }
+        });
+        zone.addEventListener('mouseup', cancelEdgeLongPress);
+        zone.addEventListener('mouseleave', cancelEdgeLongPress);
+      });
+
+      // 2. Tap simultané à 3 doigts n'importe où (secours)
+      document.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches.length === 3) {
+          e.preventDefault();
+          cancelEdgeLongPress();
+          openOptionsModal();
+        }
+      }, { passive: false });
+
+      // 3. Double-tap rapide dans le coin supérieur droit (secours)
+      const topZone = elements.edgeZones[0];
+      if (topZone) {
+        topZone.addEventListener('touchend', (e) => {
+          const touch = e.changedTouches && e.changedTouches[0];
+          if (touch && touch.clientX > window.innerWidth - 70) {
+            const now = Date.now();
+            if (now - state.lastCornerTapTime < 350) {
+              state.lastCornerTapTime = 0;
+              openOptionsModal();
+            } else {
+              state.lastCornerTapTime = now;
+            }
+          }
+        }, { passive: true });
+      }
+
+      // 4. Blocage strict de tout défilement/rebond iOS et menu contextuel natif
+      document.addEventListener('touchmove', (e) => {
+        if (!state.isModalOpen) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      window.addEventListener('scroll', () => {
+        window.scrollTo(0, 0);
+      }, { passive: true });
+
+      document.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+      });
+    }
+
+    /**
+     * Gestion du maintien de l'écran allumé (Screen Wake Lock API)
+     */
+    async function toggleWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        showToast("Maintien d'écran non supporté sur ce navigateur");
+        return;
+      }
+
+      try {
+        if (state.wakeLock) {
+          await state.wakeLock.release();
+          state.wakeLock = null;
+          elements.wakeLockStatus.textContent = "Empêcher la veille";
+          elements.wakeLockIconBox.classList.remove('bg-emerald-400', 'text-zinc-950');
+          elements.wakeLockIconBox.classList.add('bg-emerald-500/15', 'text-emerald-400');
+          showToast("Veille automatique rétablie");
+        } else {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+          elements.wakeLockStatus.textContent = "Actif (veille bloquée)";
+          elements.wakeLockIconBox.classList.remove('bg-emerald-500/15', 'text-emerald-400');
+          elements.wakeLockIconBox.classList.add('bg-emerald-400', 'text-zinc-950');
+          showToast("Écran maintenu allumé");
+
+          state.wakeLock.addEventListener('release', () => {
+            state.wakeLock = null;
+            elements.wakeLockStatus.textContent = "Empêcher la veille";
+          });
+        }
+      } catch (err) {
+        showToast("Impossible d'activer le maintien d'écran");
+      }
+    }
+
+    /**
+     * Initialisation des événements
+     */
+    function init() {
+      updateSimulatorLayout();
+      setupNonIntrusiveGestures();
+
+      // Masquer l'écran de chargement dès que l'iframe répond (ou après 2 s max)
+      const hideLoader = () => {
+        elements.loaderOverlay.classList.add('opacity-0', 'pointer-events-none');
+        setTimeout(() => elements.loaderOverlay.classList.add('hidden'), 400);
+      };
+      elements.numworksFrame.addEventListener('load', hideLoader);
+      setTimeout(hideLoader, 2000);
+
+      // Fermeture de la modale
+      elements.closeModalBtn.addEventListener('click', closeOptionsModal);
+      elements.modalBackdrop.addEventListener('click', closeOptionsModal);
+
+      // Modes d'affichage Bord à bord / Proportionnel
+      elements.modeFitBtn.addEventListener('click', () => {
+        state.fitMode = 'fit';
+        localStorage.setItem('nw_fitMode_v5', 'fit');
+        updateSimulatorLayout();
+      });
+
+      elements.modeFillBtn.addEventListener('click', () => {
+        state.fitMode = 'fill';
+        localStorage.setItem('nw_fitMode_v5', 'fill');
+        updateSimulatorLayout();
+      });
+
+      // Réglage manuel du rognage supérieur
+      elements.topCropSlider.addEventListener('input', (e) => {
+        state.topCropPx = parseInt(e.target.value, 10);
+        localStorage.setItem('nw_topCropPx_v5', String(state.topCropPx));
+        updateSimulatorLayout();
+      });
+
+      // Réglage manuel du décalage vertical fin
+      elements.verticalOffsetSlider.addEventListener('input', (e) => {
+        state.verticalOffsetPx = parseInt(e.target.value, 10);
+        localStorage.setItem('nw_verticalOffsetPx_v5', String(state.verticalOffsetPx));
+        updateSimulatorLayout();
+      });
+
+      // Réglage manuel du zoom / échelle
+      elements.zoomSlider.addEventListener('input', (e) => {
+        state.zoomPct = parseInt(e.target.value, 10);
+        localStorage.setItem('nw_zoomPct_v5', String(state.zoomPct));
+        updateSimulatorLayout();
+      });
+
+      elements.resetCropBtn.addEventListener('click', () => {
+        state.topCropPx = DEFAULT_TOP_CROP;
+        state.verticalOffsetPx = DEFAULT_VERTICAL_OFFSET;
+        state.zoomPct = DEFAULT_ZOOM_PCT;
+        state.fitMode = 'fill';
+        localStorage.setItem('nw_topCropPx_v5', String(DEFAULT_TOP_CROP));
+        localStorage.setItem('nw_verticalOffsetPx_v5', String(DEFAULT_VERTICAL_OFFSET));
+        localStorage.setItem('nw_zoomPct_v5', String(DEFAULT_ZOOM_PCT));
+        localStorage.setItem('nw_fitMode_v5', 'fill');
+        updateSimulatorLayout();
+        showToast("Cadrage bord à bord réinitialisé");
+      });
+
+      // Rechargement du simulateur
+      elements.reloadSimBtn.addEventListener('click', () => {
+        closeOptionsModal();
+        elements.numworksFrame.src = `${SIMULATOR_URL}?t=${Date.now()}`;
+        showToast("Simulateur rechargé");
+      });
+
+      // Wake Lock
+      elements.wakeLockBtn.addEventListener('click', toggleWakeLock);
+
+      // Recalcul lors du redimensionnement ou changement d'orientation iPhone
+      window.addEventListener('resize', updateSimulatorLayout);
+      window.addEventListener('orientationchange', () => {
+        setTimeout(updateSimulatorLayout, 150);
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
