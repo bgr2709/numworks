@@ -9,16 +9,21 @@
   <meta name="theme-color" content="#f5f5f7" />
   <title>NumWorks KhiCAS</title>
   <script>
+    // Vérification automatique d'une nouvelle version sur GitHub Pages au démarrage
     (async function autoCheckUpdate() {
-      const CURRENT_BUILD = "2.6";
+      const CURRENT_BUILD = "2.1";
       try {
         if (sessionStorage.getItem("nw_checked_this_boot")) return;
         sessionStorage.setItem("nw_checked_this_boot", "1");
-        const res = await fetch(window.location.pathname + "?vcheck=" + Date.now(), { cache: "no-store" });
+
+        const res = await fetch(window.location.pathname + "?vcheck=" + Date.now(), {
+          cache: "no-store"
+        });
         if (!res.ok) return;
         const html = await res.text();
         const match = html.match(/const CURRENT_BUILD\s*=\s*"([^"]+)"/);
         const remoteBuild = match ? match[1] : null;
+
         if (remoteBuild && remoteBuild !== CURRENT_BUILD) {
           window.location.replace(window.location.pathname + "?v=" + encodeURIComponent(remoteBuild));
         }
@@ -28,6 +33,9 @@
   <style>
     :root {
       --bg: #f5f5f7;
+      --lcd-width: 96;
+      --kbd-scale: 1.04;
+      --kbd-offset: 0px;
     }
 
     * {
@@ -71,6 +79,7 @@
       z-index: 1;
     }
 
+    /* Chargement local (same-origin) de simulator.html déposé sur GitHub */
     #calcFrame {
       width: 100vw;
       height: calc(100dvh - env(safe-area-inset-top, 0px));
@@ -79,6 +88,7 @@
       display: block;
     }
 
+    /* Zone tactile sur le LCD agrandi pour ouvrir les réglages */
     #lcdTrigger {
       position: fixed;
       top: env(safe-area-inset-top, 0px);
@@ -234,6 +244,7 @@
   <div id="statusBarShield"></div>
 
   <div id="viewport">
+    <!-- Chargement local de simulator.html (same-origin) -->
     <iframe
       id="calcFrame"
       src="./simulator.html"
@@ -250,33 +261,33 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v2.6</span>
+          <span class="version-badge" id="appVersion">v2.1</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Largeur grand écran (sans cadre gris)</span>
-          <span id="lcdWidthVal">95 %</span>
+          <span>Largeur écran LCD (sans cadre gris)</span>
+          <span id="lcdWidthVal">96 %</span>
         </div>
-        <input type="range" id="lcdWidthRange" min="75" max="100" value="95" />
+        <input type="range" id="lcdWidthRange" min="75" max="100" value="96" />
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Hauteur du clavier (remonter rangée 0/EXE)</span>
-          <span id="kbdOffsetVal">-95 px</span>
+          <span>Taille du clavier</span>
+          <span id="kbdScaleVal">104 %</span>
         </div>
-        <input type="range" id="kbdOffsetRange" min="-220" max="60" value="-95" />
+        <input type="range" id="kbdScaleRange" min="90" max="118" value="104" />
       </div>
 
       <div class="control-group">
         <div class="control-label">
-          <span>Zoom du clavier</span>
-          <span id="kbdScaleVal">102 %</span>
+          <span>Position verticale du clavier</span>
+          <span id="kbdOffsetVal">0 px</span>
         </div>
-        <input type="range" id="kbdScaleRange" min="85" max="120" value="102" />
+        <input type="range" id="kbdOffsetRange" min="-60" max="60" value="0" />
       </div>
 
       <div class="btn-row">
@@ -285,23 +296,23 @@
       </div>
 
       <p class="hint">
-        Grand écran miroir + clavier complet • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD.
+        Mode local actif • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur le LCD pour ouvrir ce menu.
       </p>
     </div>
   </div>
 
   <script>
-    const APP_VERSION = "v2.6";
-    const DEFAULTS = { lcdWidth: 95, kbdOffset: -95, kbdScale: 102 };
-    const STORAGE_KEY = "nw_khicas_iphone_prefs_v26";
+    const APP_VERSION = "v2.1";
+    const DEFAULTS = { lcdWidth: 96, kbdScale: 104, kbdOffset: 0 };
+    const STORAGE_KEY = "nw_khicas_iphone_prefs_v21";
 
     const lcdWidthRange = document.getElementById("lcdWidthRange");
-    const kbdOffsetRange = document.getElementById("kbdOffsetRange");
     const kbdScaleRange = document.getElementById("kbdScaleRange");
+    const kbdOffsetRange = document.getElementById("kbdOffsetRange");
 
     const lcdWidthVal = document.getElementById("lcdWidthVal");
-    const kbdOffsetVal = document.getElementById("kbdOffsetVal");
     const kbdScaleVal = document.getElementById("kbdScaleVal");
+    const kbdOffsetVal = document.getElementById("kbdOffsetVal");
 
     const overlay = document.getElementById("settingsOverlay");
     const lcdTrigger = document.getElementById("lcdTrigger");
@@ -310,107 +321,97 @@
 
     document.getElementById("appVersion").textContent = APP_VERSION;
 
-    function layoutSimulator(prefs) {
+    // Injection CSS/JS directe dans le document local simulator.html (same-origin)
+    function injectCustomSkin(prefs) {
       try {
         const win = calcFrame.contentWindow;
         const doc = calcFrame.contentDocument;
-        if (!win || !doc || !doc.body) return;
+        if (!doc || !doc.head) return;
 
-        // Neutralise prompt et téléchargement automatique nwstore.nws
-        win.confirm = function () { return false; };
-        win.alert = function () {};
-        if (!win.__nwAnchorPatched) {
-          win.__nwAnchorPatched = true;
-          const origClick = win.HTMLAnchorElement.prototype.click;
-          win.HTMLAnchorElement.prototype.click = function () {
-            const dl = (this.getAttribute("download") || "").toLowerCase();
-            const href = (this.getAttribute("href") || "").toLowerCase();
-            if (dl.endsWith(".nws") || href.startsWith("blob:")) return;
-            return origClick.apply(this, arguments);
-          };
+        // Neutralise le prompt de restauration au démarrage
+        if (win) {
+          win.confirm = function () { return false; };
         }
 
-        // Active la case Miroir pour alimenter le grand canvas
-        const checkboxes = Array.from(doc.querySelectorAll('input[type="checkbox"]'));
-        checkboxes.forEach((cb) => {
-          if (!cb.checked) cb.click();
-        });
-
-        const canvases = Array.from(doc.querySelectorAll("canvas"));
-        if (canvases.length === 0) return;
-
-        const smallCanvas = canvases[0];
-        const mirrorCanvas = canvases.length >= 2 ? canvases[1] : canvases[0];
-
-        // Supprime tout nœud texte brut dans le body ("Documentation...", "Sauvegarde...", "Charger...")
-        Array.from(doc.body.childNodes).forEach((node) => {
-          if (node.nodeType === 3 && node.textContent.trim() !== "") {
-            node.textContent = "";
-          }
-        });
-
-        // Masque liens, boutons d'interface web, champs texte et étiquettes du haut
-        doc.querySelectorAll("a, p, h1, h2, h3, label, input, select, button").forEach((el) => {
-          el.style.display = "none";
-        });
-
-        // Masque le petit écran noir d'origine s'il y a un écran miroir
-        if (canvases.length >= 2) {
-          smallCanvas.style.opacity = "0";
-          smallCanvas.style.pointerEvents = "none";
+        let styleEl = doc.getElementById("nw-custom-skin");
+        if (!styleEl) {
+          styleEl = doc.createElement("style");
+          styleEl.id = "nw-custom-skin";
+          doc.head.appendChild(styleEl);
         }
 
+        // Hauteur exacte du canvas en ratio 4:3 selon la largeur choisie
         const lcdW = prefs.lcdWidth;
         const lcdH = (lcdW * 0.75).toFixed(2);
-        const scale = (prefs.kbdScale / 100).toFixed(4);
 
-        // Applique le décalage et le zoom directement sur le body (coque + zones cliquables du clavier synchronisées)
-        doc.documentElement.style.backgroundColor = "#f5f5f7";
-        doc.documentElement.style.overflow = "hidden";
-        Object.assign(doc.body.style, {
-          backgroundColor: "#f5f5f7",
-          margin: "0",
-          padding: "0",
-          overflow: "hidden",
-          transformOrigin: "top center",
-          transform: `translateY(${prefs.kbdOffset}px) scale(${scale})`
-        });
+        styleEl.textContent = `
+          html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            overflow: hidden !important;
+            background: #f5f5f7 !important;
+          }
 
-        // Compense la transformation du body sur le grand écran miroir pour le garder fixe tout en haut
-        const invScale = (1 / (prefs.kbdScale / 100)).toFixed(4);
-        const counterTop = (-prefs.kbdOffset / (prefs.kbdScale / 100) + 6).toFixed(1);
+          /* Masque la barre supérieure, liens, boutons d'aide et titres Upsilon */
+          body > *:not(.calculator-container):not(#calculator):not(div) {
+            display: none !important;
+          }
+          a, h1, h2, h3, p, select, input, button:not([data-key]):not(.key) {
+            display: none !important;
+          }
 
-        Object.assign(mirrorCanvas.style, {
-          position: "fixed",
-          top: counterTop + "px",
-          left: "50%",
-          transformOrigin: "top center",
-          transform: `translateX(-50%) scale(${invScale})`,
-          width: lcdW + "vw",
-          height: lcdH + "vw",
-          border: "0",
-          borderRadius: "10px",
-          boxShadow: "0 2px 10px rgba(0, 0, 0, 0.08)",
-          backgroundColor: "#ffffff",
-          opacity: "1",
-          zIndex: "9999",
-          display: "block"
-        });
+          /* Supprime l'image de fond (coque + cadre gris) */
+          * {
+            background-image: none !important;
+          }
 
+          /* Positionne l'écran LCD (canvas 320x240) en pleine largeur sans cadre gris */
+          canvas {
+            position: fixed !important;
+            top: 6px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            width: ${lcdW}vw !important;
+            height: ${lcdH}vw !important;
+            max-height: 38vh !important;
+            border: 0 !important;
+            border-radius: 10px !important;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08) !important;
+            background: #ffffff !important;
+            z-index: 20 !important;
+          }
+
+          /* Place le bloc du clavier juste sous le canvas agrandi */
+          .calculator-container, #calculator, .calculator {
+            position: fixed !important;
+            top: calc(${lcdH}vw + 14px + ${prefs.kbdOffset}px) !important;
+            left: 50% !important;
+            width: 100vw !important;
+            transform-origin: top center !important;
+            transform: translateX(-50%) scale(${(prefs.kbdScale / 100).toFixed(2)}) !important;
+            background: #f5f5f7 !important;
+          }
+        `;
+
+        // Ajuste la hauteur de la zone tactile du menu à la hauteur réelle du LCD
         lcdTrigger.style.height = `calc(${lcdH}vw + 12px)`;
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Injection locale en attente :", e);
+      }
     }
 
     function applyPrefs(prefs) {
       lcdWidthRange.value = prefs.lcdWidth;
-      kbdOffsetRange.value = prefs.kbdOffset;
       kbdScaleRange.value = prefs.kbdScale;
+      kbdOffsetRange.value = prefs.kbdOffset;
 
       lcdWidthVal.textContent = prefs.lcdWidth + " %";
-      kbdOffsetVal.textContent = (prefs.kbdOffset > 0 ? "+" : "") + prefs.kbdOffset + " px";
       kbdScaleVal.textContent = prefs.kbdScale + " %";
+      kbdOffsetVal.textContent = (prefs.kbdOffset > 0 ? "+" : "") + prefs.kbdOffset + " px";
 
-      layoutSimulator(prefs);
+      injectCustomSkin(prefs);
     }
 
     function loadPrefs() {
@@ -432,18 +433,18 @@
     applyPrefs(currentPrefs);
 
     calcFrame.addEventListener("load", () => {
-      layoutSimulator(currentPrefs);
-      setTimeout(() => layoutSimulator(currentPrefs), 300);
-      setTimeout(() => layoutSimulator(currentPrefs), 1000);
-      setTimeout(() => layoutSimulator(currentPrefs), 2200);
+      injectCustomSkin(currentPrefs);
+      // Ré-injecte brièvement après l'init WebAssembly au cas où simulator.html modifie le DOM
+      setTimeout(() => injectCustomSkin(currentPrefs), 400);
+      setTimeout(() => injectCustomSkin(currentPrefs), 1200);
     });
 
-    [lcdWidthRange, kbdOffsetRange, kbdScaleRange].forEach((input) => {
+    [lcdWidthRange, kbdScaleRange, kbdOffsetRange].forEach((input) => {
       input.addEventListener("input", () => {
         currentPrefs = {
           lcdWidth: Number(lcdWidthRange.value),
-          kbdOffset: Number(kbdOffsetRange.value),
           kbdScale: Number(kbdScaleRange.value),
+          kbdOffset: Number(kbdOffsetRange.value),
         };
         applyPrefs(currentPrefs);
         savePrefs(currentPrefs);
