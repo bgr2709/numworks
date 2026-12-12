@@ -2,6 +2,9 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -200,7 +203,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-top: 16px;
+      margin-top: 14px;
     }
 
     .action-btn {
@@ -218,6 +221,12 @@
       color: #1c1c1e;
     }
 
+    .action-btn.full {
+      grid-column: span 2;
+      background: #1c1c1e;
+      color: #ffffff;
+    }
+
     .hint {
       margin-top: 12px;
       font-size: 12px;
@@ -231,7 +240,6 @@
   <div id="statusBarShield"></div>
 
   <div id="viewport">
-    <!-- sandbox sans "allow-modals" bloque le confirm() automatique au démarrage -->
     <iframe
       id="calcFrame"
       src="https://www-fourier.univ-grenoble-alpes.fr/~parisse/numworks/simulator.html"
@@ -251,7 +259,7 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v1.5</span>
+          <span class="version-badge" id="appVersion">v1.6</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
@@ -283,6 +291,7 @@
       <div class="btn-row">
         <button class="action-btn" id="resetBtn">Valeurs par défaut</button>
         <button class="action-btn primary" id="reloadBtn">Recharger Xcas</button>
+        <button class="action-btn full" id="updateAppBtn">Mettre à jour l'interface GitHub</button>
       </div>
 
       <p class="hint">
@@ -292,7 +301,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "v1.5";
+    const APP_VERSION = "v1.6";
     const DEFAULTS = { crop: 162, scale: 114, offset: 0 };
     const STORAGE_KEY = "nw_khicas_iphone_prefs_v6";
 
@@ -365,6 +374,12 @@
     document.getElementById("reloadBtn").addEventListener("click", () => {
       calcFrame.src = calcFrame.src;
       overlay.classList.remove("open");
+    });
+
+    // Force le rechargement sans cache depuis GitHub Pages sans toucher à l'icône iOS
+    document.getElementById("updateAppBtn").addEventListener("click", () => {
+      const baseUrl = window.location.origin + window.location.pathname;
+      window.location.replace(baseUrl + "?t=" + Date.now());
     });
 
     document.getElementById("closeSettings").addEventListener("click", () => {
