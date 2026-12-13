@@ -250,7 +250,6 @@
   <div id="viewport">
     <iframe
       id="calcFrame"
-      src="https://www-fourier.univ-grenoble-alpes.fr/~parisse/numworks/simulator.html"
       sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"
       allow="clipboard-read; clipboard-write"
       scrolling="no"
@@ -324,9 +323,28 @@
     const holdRing = document.getElementById("holdRing");
     const calcFrame = document.getElementById("calcFrame");
 
+    const REMOTE_SRC = "https://www-fourier.univ-grenoble-alpes.fr/~parisse/numworks/simulator.html";
+    const IS_MOBILE = /Android|iPhone|iPad|iPod|webOS|BlackBerry|Windows Phone/i.test(navigator.userAgent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+    if (IS_MOBILE) {
+      // Comportement inchangé sur téléphone / tablette
+      calcFrame.src = REMOTE_SRC;
+    } else {
+      // PC : simulateur local (sans écran miroir), sans rognage ni zoom, sans zone de réglages tactile
+      calcFrame.src = "./simulator.html";
+      lcdTrigger.style.display = "none";
+    }
+
     document.getElementById("appVersion").textContent = APP_VERSION;
 
     function applyPrefs(prefs) {
+      if (!IS_MOBILE) {
+        root.style.setProperty("--crop-top", "0px");
+        root.style.setProperty("--scale", "1");
+        root.style.setProperty("--offset-y", "0px");
+        return;
+      }
       root.style.setProperty("--crop-top", prefs.crop + "px");
       root.style.setProperty("--scale", (prefs.scale / 100).toFixed(2));
       root.style.setProperty("--offset-y", prefs.offset + "px");
