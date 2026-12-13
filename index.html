@@ -250,7 +250,7 @@
   <div id="viewport">
     <iframe
       id="calcFrame"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads"
       allow="clipboard-read; clipboard-write"
       scrolling="no"
     ></iframe>
@@ -269,7 +269,7 @@
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
 
-      <div class="control-group">
+      <div class="control-group mobile-only">
         <div class="control-label">
           <span>Rognage haut (menu &amp; logo)</span>
           <span id="cropVal">164 px</span>
@@ -277,7 +277,7 @@
         <input type="range" id="cropRange" min="90" max="240" value="164" />
       </div>
 
-      <div class="control-group">
+      <div class="control-group mobile-only">
         <div class="control-label">
           <span>Zoom bord à bord</span>
           <span id="scaleVal">113 %</span>
@@ -285,12 +285,28 @@
         <input type="range" id="scaleRange" min="100" max="125" value="113" />
       </div>
 
-      <div class="control-group">
+      <div class="control-group mobile-only">
         <div class="control-label">
           <span>Décalage vertical fin</span>
           <span id="offsetVal">0 px</span>
         </div>
         <input type="range" id="offsetRange" min="-50" max="50" value="0" />
+      </div>
+
+      <div id="deskGroup" style="display:none">
+        <div class="control-group">
+          <div class="control-label">
+            <span>Taille de la calculatrice</span>
+            <span id="sizeVal">100 %</span>
+          </div>
+          <input type="range" id="sizeRange" min="50" max="100" value="100" />
+        </div>
+        <div class="btn-row" style="margin-top:0;margin-bottom:14px">
+          <button class="action-btn" id="saveBtn">Sauvegarder</button>
+          <button class="action-btn" id="loadBtn">Charger…</button>
+          <button class="action-btn" id="shotBtn">Capture d'écran</button>
+        </div>
+        <input type="file" id="loadInput" style="display:none" />
       </div>
 
       <div class="btn-row">
@@ -299,7 +315,8 @@
       </div>
 
       <p class="hint">
-        <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur l'écran LCD pour ouvrir ce menu.
+        <span class="mobile-only"><strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur l'écran LCD pour ouvrir ce menu.</span>
+        <span class="desk-only" style="display:none"><strong>Double-clic</strong> ou <strong>clic maintenu (0,4 s)</strong> sur l'écran LCD pour ouvrir ce menu.</span>
       </p>
     </div>
   </div>
@@ -333,7 +350,6 @@
     } else {
       // PC : simulateur local (sans écran miroir), sans rognage ni zoom, sans zone de réglages tactile
       calcFrame.src = "./simulator.html";
-      lcdTrigger.style.display = "none";
     }
 
     document.getElementById("appVersion").textContent = APP_VERSION;
@@ -389,6 +405,7 @@
     });
 
     document.getElementById("resetBtn").addEventListener("click", () => {
+      if (!IS_MOBILE) return;
       currentPrefs = { ...DEFAULTS };
       applyPrefs(currentPrefs);
       savePrefs(currentPrefs);
@@ -401,11 +418,97 @@
 
     document.getElementById("closeSettings").addEventListener("click", () => {
       overlay.classList.remove("open");
+      focusCalc();
     });
 
     overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) overlay.classList.remove("open");
+      if (e.target === overlay) { overlay.classList.remove("open"); focusCalc(); }
     });
+
+    // ---------- Mode PC ----------
+    const DESK_KEY = "nw_khicas_desktop_prefs_v1";
+    let deskSize = 100;
+
+    function frameDoc() { try { return calcFrame.contentDocument; } catch { return null; } }
+    function frameWin() { try { return calcFrame.contentWindow; } catch { return null; } }
+
+    function focusCalc() {
+      if (IS_MOBILE) return;
+      try {
+        frameWin().focus();
+        frameDoc().querySelector(".calculator canvas").focus();
+      } catch {}
+    }
+
+    // Place la zone sensible (double-clic / clic maintenu) exactement sur l'écran LCD
+    function layoutDesktop() {
+      const d = frameDoc();
+      if (!d) return;
+      const img = d.querySelector(".calculator-container > img");
+      if (!img) return;
+      img.style.maxHeight = deskSize + "vh";
+      const r = img.getBoundingClientRect();
+      const f = calcFrame.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      lcdTrigger.style.left = (f.left + r.left + r.width * 0.1655) + "px";
+      lcdTrigger.style.top = (f.top + r.top + r.height * 0.086) + "px";
+      lcdTrigger.style.width = (r.width * 0.669) + "px";
+      lcdTrigger.style.height = (r.height * 0.2622) + "px";
+    }
+
+    if (!IS_MOBILE) {
+      try {
+        const sv = JSON.parse(localStorage.getItem(DESK_KEY));
+        if (sv && sv.size) deskSize = Math.min(100, Math.max(50, Number(sv.size)));
+      } catch {}
+
+      document.querySelectorAll(".mobile-only").forEach((el) => (el.style.display = "none"));
+      document.querySelectorAll(".desk-only").forEach((el) => (el.style.display = ""));
+      document.getElementById("deskGroup").style.display = "block";
+      overlay.style.alignItems = "center";
+      lcdTrigger.style.cursor = "default";
+
+      const sizeRange = document.getElementById("sizeRange");
+      const sizeVal = document.getElementById("sizeVal");
+      sizeRange.value = deskSize;
+      sizeVal.textContent = deskSize + " %";
+      sizeRange.addEventListener("input", () => {
+        deskSize = Number(sizeRange.value);
+        sizeVal.textContent = deskSize + " %";
+        try { localStorage.setItem(DESK_KEY, JSON.stringify({ size: deskSize })); } catch {}
+        layoutDesktop();
+      });
+
+      document.getElementById("resetBtn").addEventListener("click", () => {
+        deskSize = 100;
+        sizeRange.value = 100;
+        sizeVal.textContent = "100 %";
+        try { localStorage.setItem(DESK_KEY, JSON.stringify({ size: deskSize })); } catch {}
+        layoutDesktop();
+      });
+
+      document.getElementById("saveBtn").addEventListener("click", () => {
+        try { frameWin().UI.save(); } catch {}
+      });
+      document.getElementById("shotBtn").addEventListener("click", () => {
+        try { frameWin().CalcModule.downloadScreenshot(); } catch {}
+      });
+      const loadInput = document.getElementById("loadInput");
+      document.getElementById("loadBtn").addEventListener("click", () => loadInput.click());
+      loadInput.addEventListener("change", () => {
+        try { frameWin().UI.loadfile(loadInput.files); } catch {}
+        loadInput.value = "";
+        overlay.classList.remove("open");
+        focusCalc();
+      });
+
+      calcFrame.addEventListener("load", () => { layoutDesktop(); focusCalc(); });
+      window.addEventListener("resize", layoutDesktop);
+      setInterval(layoutDesktop, 500);
+
+      // Rend le clavier au simulateur après un clic sur la zone LCD
+      lcdTrigger.addEventListener("pointerup", () => setTimeout(focusCalc, 0));
+    }
 
     let holdTimer = null;
     let startX = 0;
