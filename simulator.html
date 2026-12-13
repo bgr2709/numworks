@@ -483,7 +483,7 @@ a.action svg {
         </div>
       </div>
     </div>
-    <script src="epsilon.js"></script>
+    <script src="epsilon.js?v=20261213c"></script>
     <script src="xcas_ups.js"></script>
     <script>
 function $id(id) { return document.getElementById(id); }
@@ -547,6 +547,9 @@ if (typeof exports === 'object' && typeof module === 'object') {
       var CalcModule = {};
       var UI = {
    save:function(){
+       // Seule une sauvegarde demandée explicitement déclenche un téléchargement
+       window.__nwUserSave=true;
+       setTimeout(function(){window.__nwUserSave=false;},5000);
        var filename=$id("outputfilename").value;
        if (filename.length<=4 || filename.substr(filename.length-4,4)!='.nws')
     filename += '.nws';
