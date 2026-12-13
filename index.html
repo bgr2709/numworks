@@ -6,11 +6,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="NumWorks CAS" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./apple-touch-icon.png" />
   <meta name="theme-color" content="#f5f5f7" />
   <title>NumWorks KhiCAS</title>
   <script>
     (async function autoCheckUpdate() {
-      const CURRENT_BUILD = "2.7";
+      const CURRENT_BUILD = "2.0.1";
       try {
         if (sessionStorage.getItem("nw_checked_this_boot")) return;
         sessionStorage.setItem("nw_checked_this_boot", "1");
@@ -91,13 +93,12 @@
       display: block;
     }
 
-    /* Zone tactile recalibrée strictement à l'intérieur de la dalle LCD utile (hors bordure grise et hors touches) */
     #lcdTrigger {
       position: fixed;
-      top: calc(env(safe-area-inset-top, 0px) + 1.5vh);
-      left: 10.5vw;
-      width: 79vw;
-      height: 26.5vh;
+      top: env(safe-area-inset-top, 0px);
+      left: 0;
+      width: 100vw;
+      height: 36vh;
       z-index: 50;
       background-color: rgba(255, 255, 255, 0.01);
       touch-action: none;
@@ -264,7 +265,7 @@
       <div class="sheet-header">
         <div class="title-wrap">
           <span class="sheet-title">NumWorks KhiCAS</span>
-          <span class="version-badge" id="appVersion">v2.7</span>
+          <span class="version-badge" id="appVersion">v2.0.1</span>
         </div>
         <button class="close-btn" id="closeSettings">Fermer</button>
       </div>
@@ -299,15 +300,14 @@
       </div>
 
       <p class="hint">
-        Zone tactile recalibrée sur l'écran LCD • <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> au centre de l'écran.
+        <strong>Appui long (0,4 s)</strong> ou <strong>double-tap</strong> sur l'écran LCD pour ouvrir ce menu.
       </p>
     </div>
   </div>
 
   <script>
-    const APP_VERSION = "v2.7";
+    const APP_VERSION = "v2.0.1";
     const DEFAULTS = { crop: 164, scale: 113, offset: 0 };
-    // Conserve la clé v20 pour garder exactement vos réglages actuels
     const STORAGE_KEY = "nw_khicas_iphone_prefs_v20";
 
     const root = document.documentElement;
