@@ -559,6 +559,10 @@ function Calculator(emModule) {
     return function(ev) {
       var key = this.getAttribute('data-key');
       keyHandler(key);
+      // Schedule persistence after every calculator key (touch or mouse).
+      if (typeof window.__nwScheduleAutoSave === "function") {
+        window.__nwScheduleAutoSave();
+      }
       ev.preventDefault();
     };
   }
@@ -685,6 +689,9 @@ if (typeof exports === 'object' && typeof module === 'object') {
 
         window.__nwScheduleAutoSave = scheduleSave;
         window.__nwReleaseAutoSave = releaseSave;
+
+        // Physical keyboard input does not pass through the calculator's touch zones.
+        window.addEventListener("keyup", function () { scheduleSave(); }, true);
 
         document.addEventListener("visibilitychange", function () {
           if (document.hidden && window.__nwRestoreComplete && UI.ready) {
