@@ -502,6 +502,7 @@ function Calculator(emModule) {
       document.documentElement.lang || window.navigator.language.split('-')[0]
     ],
     onEpsilonIdle: function() {
+ if (typeof UI !== "undefined") UI.ready = true;
  calculatorElement.classList.remove('loading');
     },
     downloadScreenshot: function() {
