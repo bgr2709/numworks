@@ -706,6 +706,57 @@ if (typeof exports === 'object' && typeof module === 'object') {
           saveNow();
         });
       })();
+      // Diagnostic non intrusif : trace chaque syncfs et vérifie la présence
+      // des fichiers dans le magasin IndexedDB après une écriture réussie.
+      (function () {
+        if (typeof FS === "undefined" || typeof FS.syncfs !== "function") {
+          console.error("[NumWorks][IDBFS] FS.syncfs indisponible après chargement d'Epsilon.");
+          return;
+        }
+        const originalSyncfs = FS.syncfs;
+        FS.syncfs = function (populate, callback) {
+          const readMode = populate === true;
+          const done = typeof populate === "function" ? populate : callback;
+          const startedAt = Date.now();
+          console.info("[NumWorks][IDBFS] syncfs start", {
+            mode: readMode ? "read" : "write",
+            inFlight: FS.syncFSRequests,
+            indexedDB: typeof indexedDB !== "undefined"
+          });
+          const wrappedDone = function (error) {
+            console.info("[NumWorks][IDBFS] syncfs complete", {
+              mode: readMode ? "read" : "write",
+              durationMs: Date.now() - startedAt,
+              error: error ? String(error.message || error) : null,
+              inFlight: FS.syncFSRequests
+            });
+            if (!error && !readMode && typeof IDBFS !== "undefined" &&
+                FS.root && FS.root.mount) {
+              try {
+                FS.getMounts(FS.root.mount).forEach(function (mount) {
+                  if (mount.type !== IDBFS) return;
+                  IDBFS.getRemoteSet(mount, function (dbError, remote) {
+                    if (dbError) {
+                      console.error("[NumWorks][IDBFS] vérification IndexedDB impossible :", dbError);
+                      return;
+                    }
+                    console.info("[NumWorks][IDBFS] fichiers réellement présents dans IndexedDB :",
+                      Object.keys(remote.entries));
+                  });
+                });
+              } catch (verifyError) {
+                console.error("[NumWorks][IDBFS] erreur pendant la vérification :", verifyError);
+              }
+            }
+            if (typeof done === "function") done(error);
+          };
+          if (typeof populate === "function") {
+            return originalSyncfs.call(this, wrappedDone);
+          }
+          return originalSyncfs.call(this, populate, wrappedDone);
+        };
+        console.info("[NumWorks][IDBFS] instrumentation active.");
+      })();
       Calculator(CalcModule);
     </script>
     <!--<script async src="https://www.numworks.com/simulator/update.js"></script>-->
