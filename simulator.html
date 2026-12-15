@@ -488,6 +488,8 @@ a.action svg {
       // cette restauration automatiquement, sans afficher de boîte de dialogue.
       (function () {
         const nativeConfirm = window.confirm.bind(window);
+        const nativeLog = console.log.bind(console);
+        window.__nwRestoreComplete = false;
         window.confirm = function (message) {
           if (String(message).trim() === "Restore previous state?") {
             console.info("[NumWorks] Restauration automatique de l'état IndexedDB.");
@@ -495,9 +497,23 @@ a.action svg {
           }
           return nativeConfirm(message);
         };
+        // Le callback natif confirme que la lecture IndexedDB est terminée.
+        console.log = function (...args) {
+          if (args[0] === "syncfs read, error=") {
+            window.__nwRestoreComplete = true;
+            if (typeof window.__nwScheduleAutoSave === "function") {
+              window.__nwScheduleAutoSave();
+            }
+          }
+          if (args[0] === "syncfs write error=" &&
+              typeof window.__nwReleaseAutoSave === "function") {
+            window.__nwReleaseAutoSave();
+          }
+          nativeLog(...args);
+        };
       })();
     </script>
-    <script src="epsilon.js?v=20261215c"></script>
+    <script src="epsilon.js?v=20261215d"></script>
     <script src="xcas_ups.js"></script>
     <script>
 function $id(id) { return document.getElementById(id); }
@@ -518,6 +534,7 @@ function Calculator(emModule) {
     onEpsilonIdle: function() {
  if (typeof UI !== "undefined") UI.ready = true;
  calculatorElement.classList.remove('loading');
+ if (typeof window.__nwScheduleAutoSave === "function") window.__nwScheduleAutoSave();
     },
     downloadScreenshot: function() {
       this._IonDisplayForceRefresh();
@@ -616,6 +633,72 @@ if (typeof exports === 'object' && typeof module === 'object') {
        }
    },
       };
+      // Sauvegarde automatique après les interactions, dans le même espace
+      // IDBFS que celui utilisé par la restauration native d'Epsilon.
+      (function () {
+        const AUTO_STATE_FILE = "nwstate.nws";
+        let saveTimer = null;
+        let lastSaveAt = 0;
+        let saveInProgress = false;
+        let savePending = false;
+
+        function releaseSave() {
+          if (!saveInProgress) return;
+          saveInProgress = false;
+          if (savePending) {
+            savePending = false;
+            scheduleSave();
+          }
+        }
+
+        function saveNow() {
+          saveTimer = null;
+          if (!window.__nwRestoreComplete || !UI.ready ||
+              typeof CalcModule.ccall !== "function" ||
+              typeof CalcModule.cwrap !== "function") return;
+          if (saveInProgress) {
+            savePending = true;
+            return;
+          }
+
+          saveInProgress = true;
+          try {
+            // Le drapeau reste faux : aucune sauvegarde ne doit être téléchargée.
+            window.__nwUserSave = false;
+            CalcModule.ccall("save_calc_history", "v");
+            CalcModule.cwrap("save_state", "null", ["string"])(AUTO_STATE_FILE);
+            lastSaveAt = Date.now();
+            // Le callback natif syncfs libère normalement le verrou.
+            // Ce délai évite un blocage permanent si le callback échoue.
+            setTimeout(releaseSave, 8000);
+          } catch (error) {
+            console.warn("[NumWorks] Échec de la sauvegarde automatique :", error);
+            releaseSave();
+          }
+        }
+
+        function scheduleSave() {
+          if (!window.__nwRestoreComplete || !UI.ready || saveTimer !== null) return;
+          const delay = Math.max(1200, 5000 - (Date.now() - lastSaveAt));
+          saveTimer = setTimeout(saveNow, delay);
+        }
+
+        window.__nwScheduleAutoSave = scheduleSave;
+        window.__nwReleaseAutoSave = releaseSave;
+
+        document.addEventListener("visibilitychange", function () {
+          if (document.hidden && window.__nwRestoreComplete && UI.ready) {
+            if (saveTimer !== null) clearTimeout(saveTimer);
+            saveTimer = null;
+            saveNow();
+          }
+        });
+        window.addEventListener("pagehide", function () {
+          if (saveTimer !== null) clearTimeout(saveTimer);
+          saveTimer = null;
+          saveNow();
+        });
+      })();
       Calculator(CalcModule);
     </script>
     <!--<script async src="https://www.numworks.com/simulator/update.js"></script>-->
