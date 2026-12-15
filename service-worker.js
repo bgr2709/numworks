@@ -1,4 +1,4 @@
-const CACHE_NAME = "numworks-khicas-v2.1.2";
+const CACHE_NAME = "numworks-khicas-v2.1.3";
 const APP_FILES = [
   "./",
   "./index.html",
