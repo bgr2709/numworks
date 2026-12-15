@@ -483,7 +483,21 @@ a.action svg {
         </div>
       </div>
     </div>
-    <script src="epsilon.js?v=20261213c"></script>
+    <script>
+      // Epsilon gère déjà la restauration via IDBFS. On accepte uniquement
+      // cette restauration automatiquement, sans afficher de boîte de dialogue.
+      (function () {
+        const nativeConfirm = window.confirm.bind(window);
+        window.confirm = function (message) {
+          if (String(message).trim() === "Restore previous state?") {
+            console.info("[NumWorks] Restauration automatique de l'état IndexedDB.");
+            return true;
+          }
+          return nativeConfirm(message);
+        };
+      })();
+    </script>
+    <script src="epsilon.js?v=20261215c"></script>
     <script src="xcas_ups.js"></script>
     <script>
 function $id(id) { return document.getElementById(id); }
@@ -601,10 +615,6 @@ if (typeof exports === 'object' && typeof module === 'object') {
     }
        }
    },
-      };
-      window.onbeforeunload = (e) => {
-   var dialogText = "Etes-vous sur?";
-   return dialogText;
       };
       Calculator(CalcModule);
     </script>
