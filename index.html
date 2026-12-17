@@ -447,20 +447,28 @@
       } catch {}
     }
 
-    // Place la zone sensible (double-clic / clic maintenu) exactement sur l'écran LCD
-    function layoutDesktop() {
+    // Calque la zone de déclenchement sur le canvas LCD réel, dans les
+    // coordonnées de la page parente. Ne jamais utiliser une zone plein écran :
+    // elle recouvrirait aussi le pavé directionnel et les touches physiques.
+    function layoutLcdTrigger() {
       const d = frameDoc();
       if (!d) return;
       const img = d.querySelector(".calculator-container > img");
-      if (!img) return;
-      img.style.maxHeight = deskSize + "vh";
-      const r = img.getBoundingClientRect();
-      const f = calcFrame.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      lcdTrigger.style.left = (f.left + r.left + r.width * 0.1655) + "px";
-      lcdTrigger.style.top = (f.top + r.top + r.height * 0.086) + "px";
-      lcdTrigger.style.width = (r.width * 0.669) + "px";
-      lcdTrigger.style.height = (r.height * 0.2622) + "px";
+      const canvas = d.querySelector(".calculator canvas");
+      if (!img || !canvas) return;
+
+      if (!IS_MOBILE) img.style.maxHeight = deskSize + "vh";
+
+      const r = canvas.getBoundingClientRect();
+      const frameRect = calcFrame.getBoundingClientRect();
+      const scaleX = frameRect.width / calcFrame.clientWidth;
+      const scaleY = frameRect.height / calcFrame.clientHeight;
+      if (!r.width || !r.height || !scaleX || !scaleY) return;
+
+      lcdTrigger.style.left = (frameRect.left + r.left * scaleX) + "px";
+      lcdTrigger.style.top = (frameRect.top + r.top * scaleY) + "px";
+      lcdTrigger.style.width = (r.width * scaleX) + "px";
+      lcdTrigger.style.height = (r.height * scaleY) + "px";
     }
 
     if (!IS_MOBILE) {
@@ -483,7 +491,7 @@
         deskSize = Number(sizeRange.value);
         sizeVal.textContent = deskSize + " %";
         try { localStorage.setItem(DESK_KEY, JSON.stringify({ size: deskSize })); } catch {}
-        layoutDesktop();
+        layoutLcdTrigger();
       });
 
       document.getElementById("resetBtn").addEventListener("click", () => {
@@ -491,7 +499,7 @@
         sizeRange.value = 100;
         sizeVal.textContent = "100 %";
         try { localStorage.setItem(DESK_KEY, JSON.stringify({ size: deskSize })); } catch {}
-        layoutDesktop();
+        layoutLcdTrigger();
       });
 
       document.getElementById("saveBtn").addEventListener("click", () => {
@@ -509,12 +517,30 @@
         focusCalc();
       });
 
-      calcFrame.addEventListener("load", () => { layoutDesktop(); focusCalc(); });
-      window.addEventListener("resize", layoutDesktop);
-      setInterval(layoutDesktop, 500);
+      calcFrame.addEventListener("load", () => { layoutLcdTrigger(); focusCalc(); });
+      window.addEventListener("resize", layoutLcdTrigger);
+      // Recalcule après les changements de zoom/rognage sur mobile aussi.
+      [cropRange, scaleRange, offsetRange].forEach((input) => {
+        input.addEventListener("input", () => requestAnimationFrame(layoutLcdTrigger));
+      });
+      if (window.ResizeObserver) {
+        const observer = new ResizeObserver(layoutLcdTrigger);
+        observer.observe(calcFrame);
+      }
 
       // Rend le clavier au simulateur après un clic sur la zone LCD
       lcdTrigger.addEventListener("pointerup", () => setTimeout(focusCalc, 0));
+    } else {
+      // Sur mobile, la zone de réglages est strictement limitée au canvas LCD.
+      calcFrame.addEventListener("load", layoutLcdTrigger);
+      window.addEventListener("resize", layoutLcdTrigger);
+      [cropRange, scaleRange, offsetRange].forEach((input) => {
+        input.addEventListener("input", () => requestAnimationFrame(layoutLcdTrigger));
+      });
+      if (window.ResizeObserver) {
+        const observer = new ResizeObserver(layoutLcdTrigger);
+        observer.observe(calcFrame);
+      }
     }
 
     let holdTimer = null;
