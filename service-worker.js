@@ -1,4 +1,4 @@
-const CACHE_NAME = "numworks-khicas-v2.1.5";
+const CACHE_NAME = "numworks-khicas-v2.1.6";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -14,7 +14,7 @@ self.addEventListener("install", event => {
     const cache = await caches.open(CACHE_NAME);
     // Le moteur WebAssembly et Xcas sont volumineux : on les met en cache
     // ensemble afin de ne pas annoncer un mode hors ligne incomplet.
-    await cache.addAll(APP_FILES);
+    await cache.addAll(APP_FILES.map(url => new Request(url, { cache: "reload" })));
     await self.skipWaiting();
   })());
 });

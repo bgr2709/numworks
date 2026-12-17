@@ -640,7 +640,10 @@ if (typeof exports === 'object' && typeof module === 'object') {
       // Sauvegarde automatique après les interactions, dans le même espace
       // IDBFS que celui utilisé par la restauration native d'Epsilon.
       (function () {
-        const AUTO_STATE_FILE = "nwstate.nws";
+        // Chemin interne lu par load_nwstate() au démarrage. Il doit se trouver dans
+        // /data (monté en IDBFS) : tout autre nom est écrit hors de la zone persistante
+        // et l'état est perdu à chaque redémarrage.
+        const AUTO_STATE_FILE = "/data/nwsweb.nws";
         let saveTimer = null;
         let lastSaveAt = 0;
         let saveInProgress = false;
