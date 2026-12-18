@@ -543,6 +543,16 @@
       }
     }
 
+    // Le canvas du simulateur peut n'obtenir sa taille définitive qu'après
+    // l'initialisation WebAssembly. Réessaie donc après le load de l'iframe,
+    // puis périodiquement : la zone reste inactive tant que le LCD n'est pas mesuré.
+    const lcdLayoutRetry = setInterval(layoutLcdTrigger, 400);
+    calcFrame.addEventListener("load", () => {
+      requestAnimationFrame(() => requestAnimationFrame(layoutLcdTrigger));
+      setTimeout(layoutLcdTrigger, 250);
+      setTimeout(layoutLcdTrigger, 1000);
+    });
+
     let holdTimer = null;
     let startX = 0;
     let startY = 0;
